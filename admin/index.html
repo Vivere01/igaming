@@ -7,161 +7,281 @@
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
   body { background: #0a0a0a; color: #fff; height: 100vh; overflow: hidden; }
-  .sidebar { width: 260px; background: #111; border-right: 1px solid #222; height: 100vh; padding: 20px; position: fixed; }
-  .sidebar h2 { font-size: 1rem; color: #00ff88; margin-bottom: 24px; text-transform: uppercase; letter-spacing: 1px; }
-  .sidebar nav a { display: block; padding: 12px 8px; color: #ccc; text-decoration: none; border-radius: 8px; margin-bottom: 6px; font-size: 0.9rem; }
+
+  /* Login */
+  .login-screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #050505; z-index: 200; }
+  .login-card { background: #0a0a0a; border: 1px solid #222; border-radius: 20px; padding: 32px 24px; width: 90%; max-width: 360px; text-align: center; }
+  .login-card h1 { font-size: 1.5rem; color: #00ff88; margin-bottom: 24px; }
+  .login-card input { width: 100%; background: #111; border: 1px solid #333; border-radius: 12px; color: #fff; padding: 14px; font-size: 1rem; margin-bottom: 12px; outline: none; }
+  .login-card input:focus { border-color: #00ff88; }
+  .login-card button { width: 100%; height: 48px; background: #00ff88; border: none; border-radius: 12px; color: #000; font-weight: 900; font-size: 1rem; cursor: pointer; }
+  .login-erro { color: #ff4444; font-size: 0.85rem; margin-top: 12px; min-height: 1.2em; }
+
+  /* Layout */
+  .sidebar { width: 220px; background: #111; border-right: 1px solid #222; height: 100vh; padding: 20px; position: fixed; }
+  .sidebar h2 { font-size: 0.9rem; color: #00ff88; margin-bottom: 24px; text-transform: uppercase; letter-spacing: 1px; }
+  .sidebar nav a { display: block; padding: 10px 8px; color: #ccc; text-decoration: none; border-radius: 8px; margin-bottom: 4px; font-size: 0.85rem; cursor: pointer; }
   .sidebar nav a.active { background: #00ff88; color: #000; font-weight: 700; }
-  .main { margin-left: 260px; height: 100vh; overflow-y: auto; padding: 24px; }
-  .header-main { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+  .main { margin-left: 220px; height: 100vh; overflow-y: auto; padding: 24px; }
+
+  .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+  .header h1 { font-size: 1.2rem; }
+  .btn-sair { background: #333; border: none; color: #fff; padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; }
+
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
   .card { background: #111; border: 1px solid #222; border-radius: 12px; padding: 16px; margin-bottom: 20px; }
-  .card h3 { font-size: 0.85rem; text-transform: uppercase; color: #888; margin-bottom: 12px; letter-spacing: 1px; }
-  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  .valor-big { font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; }
-  .label { font-size: 0.8rem; color: #aaa; }
-  .rtp-box { background: linear-gradient(135deg, #1a1a1a 0%, #111 100%); border: 1px solid #333; }
-  .rtp-ok { color: #00ff88; }
-  .rtp-bad { color: #ff4444; }
-  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-top: 12px; }
-  th, td { text-align: left; padding: 8px; border-bottom: 1px solid #222; }
-  th { color: #666; text-transform: uppercase; font-size: 0.7rem; }
-  .btn { background: #00ff88; color: #000; border: none; padding: 8px 14px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 0.85rem; }
-  .btn:hover { filter: brightness(1.2); }
-  .btn-danger { background: #ff4444; color: #fff; }
-  input { background: #1a1a1a; border: 1px solid #333; color: #fff; padding: 8px 12px; border-radius: 6px; font-size: 0.9rem; width: 100%; max-width: 200px; }
-  .flex { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .card h3 { font-size: 0.75rem; text-transform: uppercase; color: #888; margin-bottom: 8px; letter-spacing: 1px; }
+  .valor { font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .valor.green { color: #00ff88; }
+  .valor.red { color: #ff4444; }
+  .sub { font-size: 0.75rem; color: #666; margin-top: 4px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #1a1a1a; }
+  th { color: #666; text-transform: uppercase; font-size: 0.65rem; letter-spacing: 0.5px; }
+  tr:hover { background: #1a1a1a; }
+
   .badge { padding: 2px 8px; border-radius: 10px; font-size: 0.7rem; font-weight: 700; }
-  .badge-win { background: rgba(0,255,136,0.2); color: #00ff88; border: 1px solid rgba(0,255,136,0.3); }
-  .badge-loss { background: rgba(255,68,68,0.2); color: #ff4444; border: 1px solid rgba(255,68,68,0.3); }
+  .badge-win { background: rgba(0,255,136,0.15); color: #00ff88; }
+  .badge-loss { background: rgba(255,68,68,0.15); color: #ff4444; }
+
+  .rtp-box { background: linear-gradient(135deg, #1a1a1a, #111); border: 1px solid #333; }
+  .rtp-valor { font-size: 2rem; font-weight: 900; color: #00ff88; }
+
+  .section-title { font-size: 0.85rem; color: #888; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; }
+
+  @media (max-width: 768px) {
+    .sidebar { display: none; }
+    .main { margin-left: 0; }
+    .grid-4 { grid-template-columns: repeat(2, 1fr); }
+  }
 </style>
 </head>
 <body>
 
-<div class="sidebar">
-  <h2>Admin</h2>
-  <nav>
-    <a href="#" class="active">Dashboard</a>
-    <a href="#">Usuários</a>
-    <a href="#">Config Jogo</a>
-    <a href="#">Financeiro</a>
-    <a href="#">Logs</a>
-  </nav>
+<!-- Login -->
+<div class="login-screen" id="loginScreen">
+  <div class="login-card">
+    <h1>🛡️ Admin Panel</h1>
+    <input type="email" id="loginEmail" placeholder="Email admin">
+    <input type="password" id="loginSenha" placeholder="Senha">
+    <button onclick="fazerLogin()">ENTRAR</button>
+    <div class="login-erro" id="loginErro"></div>
+  </div>
 </div>
 
-<div class="main">
-  <div class="header-main">
-    <div><h1 style="font-size:1.2rem">Painel de Controle</h1></div>
-    <div style="color:#888;font-size:0.85rem">Saque no Tempo v1.0</div>
+<!-- Dashboard -->
+<div id="dashboard" style="display:none">
+  <div class="sidebar">
+    <h2>⚙️ Admin</h2>
+    <nav>
+      <a class="active" onclick="mudarSecao('dashboard')">📊 Dashboard</a>
+      <a onclick="mudarSecao('usuarios')">👥 Usuários</a>
+      <a onclick="mudarSecao('apostas')">🎰 Apostas</a>
+    </nav>
   </div>
 
-  <div class="grid-2">
-    <div class="card rtp-box">
-      <h3>RTP da Casa</h3>
-      <div class="flex" style="margin-bottom:8px">
-        <span class="valor-big rtp-ok" id="rtpAtual">95,4%</span>
-        <span class="label">Retorno ao jogador</span>
+  <div class="main">
+    <div class="header">
+      <h1>Painel de Controle</h1>
+      <button class="btn-sair" onclick="sair()">Sair</button>
+    </div>
+
+    <!-- Dashboard -->
+    <div id="secDashboard">
+      <div class="grid-4">
+        <div class="card">
+          <h3>Usuários</h3>
+          <div class="valor" id="totalUsuarios">0</div>
+          <div class="sub">cadastrados</div>
+        </div>
+        <div class="card">
+          <h3>Volume Apostado</h3>
+          <div class="valor" id="volumeApostado">0</div>
+          <div class="sub">pts totais</div>
+        </div>
+        <div class="card">
+          <h3>Lucro da Casa</h3>
+          <div class="valor green" id="lucroCasa">0</div>
+          <div class="sub">pts retidos</div>
+        </div>
+        <div class="card rtp-box">
+          <h3>RTP Real</h3>
+          <div class="rtp-valor" id="rtpReal">0%</div>
+          <div class="sub">retorno ao jogador</div>
+        </div>
       </div>
-      <div style="font-size:0.8rem;color:#666">Edge da casa: <span id="edgeCasa">4,6%</span></div>
-      <div style="margin-top:12px">
-        <label class="label">Novo RTP alvo (%)</label>
-        <input type="number" id="novoRtp" value="95" step="0.1">
-        <button class="btn" onclick="atualizarRtp()">Salvar RTP</button>
+
+      <div class="card">
+        <div class="section-title">Últimas 20 Apostas</div>
+        <table>
+          <thead>
+            <tr><th>Usuário</th><th>Aposta</th><th>Crash</th><th>Saque</th><th>Pagamento</th><th>Status</th><th>Hora</th></tr>
+          </thead>
+          <tbody id="tabelaApostas"></tbody>
+        </table>
       </div>
     </div>
 
-    <div class="card">
-      <h3>Volume Total Apostado</h3>
-      <div class="valor-big" id="volumeTotal">R$ 0,00</div>
-      <div class="label">Últimas 24h</div>
+    <!-- Usuários -->
+    <div id="secUsuarios" style="display:none">
+      <div class="card">
+        <div class="section-title">Usuários Cadastrados</div>
+        <table>
+          <thead>
+            <tr><th>Email</th><th>Saldo</th><th>Cadastro</th><th>Ação</th></tr>
+          </thead>
+          <tbody id="tabelaUsuarios"></tbody>
+        </table>
+      </div>
     </div>
-  </div>
 
-  <div class="grid-2">
-    <div class="card">
-      <h3>Lucro da Casa</h3>
-      <div class="valor-big text-green" id="lucroCasa">R$ 0,00</div>
-      <div class="label">Retido nas apostas</div>
-    </div>
-
-    <div class="card">
-      <h3>Usuários Ativos</h3>
-      <div class="valor-big" id="usuarios">0</div>
-      <div class="label">Conectados agora</div>
-    </div>
-  </div>
-
-  <div class="card">
-    <h3>Últimas Apostas</h3>
-    <table>
-      <thead>
-        <tr>
-          <th>Usuário</th>
-          <th>Aposta</th>
-          <th>Resultado</th>
-          <th>Multiplicador</th>
-          <th>Status</th>
-          <th>Hora</th>
-        </tr>
-      </thead>
-      <tbody id="tabelaApostas">
-        <tr><td colspan="6" style="color:#666;text-align:center">Nenhuma aposta registrada ainda</td></tr>
-      </tbody>
-    </table>
-  </div>
-
-  <div class="card" style="max-width:400px">
-    <h3>Gerenciar Usuário</h3>
-    <div style="display:flex;gap:8px;margin-bottom:12px">
-      <input type="text" id="userId" placeholder="ID do usuário">
-      <input type="number" id="ajusteSaldo" placeholder="Pts">
-    </div>
-    <div style="display:flex;gap:8px">
-      <button class="btn" onclick="creditar()">Creditar</button>
-      <button class="btn btn-danger" onclick="debitar()">Debitar</button>
+    <!-- Apostas -->
+    <div id="secApostas" style="display:none">
+      <div class="card">
+        <div class="section-title">Histórico de Apostas</div>
+        <table>
+          <thead>
+            <tr><th>Usuário</th><th>Aposta</th><th>Crash</th><th>Saque</th><th>Pagamento</th><th>Status</th><th>Hora</th></tr>
+          </thead>
+          <tbody id="tabelaApostasFull"></tbody>
+        </table>
+      </div>
     </div>
   </div>
 </div>
 
 <script>
-function atualizarRtp() {
-  const novo = document.getElementById('novoRtp').value;
-  document.getElementById('rtpAtual').textContent = novo + '%';
-  document.getElementById('edgeCasa').textContent = (100 - parseFloat(novo)).toFixed(1) + '%';
-  alert('RTP atualizado no servidor (simulado)');
+let token = localStorage.getItem('admin_token') || null;
+let statsData = null;
+
+// Login
+async function fazerLogin() {
+  const email = document.getElementById('loginEmail').value;
+  const senha = document.getElementById('loginSenha').value;
+  const erro = document.getElementById('loginErro');
+  erro.textContent = '';
+
+  if (!email || !senha) { erro.textContent = 'Preencha todos os campos'; return; }
+
+  try {
+    const r = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({email, senha})
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.erro || 'Erro');
+
+    token = d.token;
+    localStorage.setItem('admin_token', token);
+    entrarDashboard();
+  } catch(e) {
+    erro.textContent = e.message;
+  }
 }
 
-function creditar() {
-  alert('Saldo creditado (simulado)');
-}
-function debitar() {
-  alert('Saldo debitado (simulado)');
+function entrarDashboard() {
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('dashboard').style.display = 'block';
+  carregarStats();
 }
 
-const nomes = ['João S.', 'Maria P.', 'Carlos M.', 'Ana L.', 'Rafael T.', 'Fernanda R.'];
-const status = ['Venceu', 'Perdeu'];
-function gerarLinha() {
-  const nome = nomes[Math.floor(Math.random() * nomes.length)];
-  const aposta = (Math.random() * 500 + 10).toFixed(2);
-  const st = status[Math.floor(Math.random() * status.length)];
-  const mult = st === 'Venceu' ? (Math.random() * 10 + 1).toFixed(2) : (Math.random() * 2 + 1).toFixed(2);
-  const hora = new Date().toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'});
-  return `<tr>
-    <td>${nome}</td>
-    <td>R$ ${aposta}</td>
-    <td>${st === 'Venceu' ? '+' : '-'}${st === 'Venceu' ? aposta : aposta}</td>
-    <td>${mult}x</td>
-    <td><span class="badge ${st === 'Venceu' ? 'badge-win' : 'badge-loss'}">${st}</span></td>
-    <td>${hora}</td>
-  </tr>`;
+function sair() {
+  token = null;
+  localStorage.removeItem('admin_token');
+  document.getElementById('loginScreen').style.display = 'flex';
+  document.getElementById('dashboard').style.display = 'none';
 }
-const tbody = document.getElementById('tabelaApostas');
-tbody.innerHTML = '';
-for(let i=0;i<5;i++) tbody.innerHTML += gerarLinha();
-setInterval(() => {
-  const linha = document.createElement('tr');
-  linha.innerHTML = gerarLinha();
-  tbody.prepend(linha);
-  if (tbody.children.length > 10) tbody.removeChild(tbody.lastChild);
-}, 3000);
+
+// Carregar dados
+async function carregarStats() {
+  if (!token) return sair();
+
+  try {
+    const r = await fetch('/api/admin/stats', {
+      headers: {'Authorization': 'Bearer ' + token}
+    });
+    if (!r.ok) throw new Error('Erro ao carregar');
+    statsData = await r.json();
+    renderDashboard();
+  } catch(e) {
+    console.error(e);
+    if (e.message.includes('Não autorizado')) sair();
+  }
+}
+
+function renderDashboard() {
+  const d = statsData;
+  document.getElementById('totalUsuarios').textContent = d.totalUsuarios;
+  document.getElementById('volumeApostado').textContent = d.volumeApostado.toLocaleString('pt-BR');
+  document.getElementById('lucroCasa').textContent = d.lucro.toLocaleString('pt-BR');
+  document.getElementById('rtpReal').textContent = d.rtp + '%';
+
+  // Tabela apostas (dashboard)
+  const tbody = document.getElementById('tabelaApostas');
+  tbody.innerHTML = d.ultimasApostas.map(a => `
+    <tr>
+      <td>${a.email}</td>
+      <td>${a.valor}</td>
+      <td>${parseFloat(a.crash_point).toFixed(2)}x</td>
+      <td>${a.saque_mult ? parseFloat(a.saque_mult).toFixed(2)+'x' : '-'}</td>
+      <td>${a.pagamento || '-'}</td>
+      <td><span class="badge ${a.resultado==='venceu'?'badge-win':'badge-loss'}">${a.resultado}</span></td>
+      <td>${new Date(a.created_at).toLocaleString('pt-BR')}</td>
+    </tr>
+  `).join('');
+
+  // Tabela apostas (seção completa)
+  const tbody2 = document.getElementById('tabelaApostasFull');
+  tbody2.innerHTML = tbody.innerHTML;
+
+  // Tabela usuários
+  const tbody3 = document.getElementById('tabelaUsuarios');
+  tbody3.innerHTML = d.usuarios.map(u => `
+    <tr>
+      <td>${u.email}</td>
+      <td>${u.saldo_pts.toLocaleString('pt-BR')} pts</td>
+      <td>${new Date(u.created_at).toLocaleString('pt-BR')}</td>
+      <td>
+        <button onclick="ajustarSaldo('${u.id}', 1000)" style="background:#00ff88;border:none;padding:4px 8px;border-radius:6px;cursor:pointer;font-size:0.75rem">+1000</button>
+        <button onclick="ajustarSaldo('${u.id}', -1000)" style="background:#ff4444;border:none;padding:4px 8px;border-radius:6px;cursor:pointer;font-size:0.75rem;color:#fff">-1000</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+async function ajustarSaldo(userId, ajuste) {
+  if (!confirm(`Ajustar saldo em ${ajuste > 0 ? '+' : ''}${ajuste} pts?`)) return;
+
+  try {
+    const r = await fetch('/api/admin/usuario', {
+      method: 'PUT',
+      headers: {'Content-Type':'application/json', 'Authorization': 'Bearer ' + token},
+      body: JSON.stringify({ userId, ajuste })
+    });
+    if (!r.ok) throw new Error('Erro ao ajustar');
+    carregarStats();
+  } catch(e) {
+    alert(e.message);
+  }
+}
+
+// Navegação
+function mudarSecao(sec) {
+  document.querySelectorAll('.sidebar nav a').forEach(a => a.classList.remove('active'));
+  event.target.classList.add('active');
+
+  document.getElementById('secDashboard').style.display = sec==='dashboard' ? 'block' : 'none';
+  document.getElementById('secUsuarios').style.display = sec==='usuarios' ? 'block' : 'none';
+  document.getElementById('secApostas').style.display = sec==='apostas' ? 'block' : 'none';
+}
+
+// Auto-refresh a cada 10s
+setInterval(carregarStats, 10000);
+
+// Init
+if (token) entrarDashboard();
 </script>
 </body>
 </html>
