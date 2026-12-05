@@ -637,9 +637,10 @@ function desenharMembro(ox, oy, ang, comp, cor, larg) {
   ctx.restore();
 }
 
-function desenharCorredor(px, py, t, estado) {
+function desenharCorredor(px, py, t, estado, ang) {
   ctx.save();
   ctx.translate(px, py);
+  ctx.rotate(ang || 0);            // acompanha a inclinação da linha
 
   const caindo = estado === 'crashed';
   if (caindo) {
@@ -656,9 +657,9 @@ function desenharCorredor(px, py, t, estado) {
   const cor = caindo ? '#ff5a5a' : '#ffffff';
   const larg = 2.3;
 
-  // Sombra no chão
+  // Sombra no chão (sempre horizontal, anula a inclinação)
   ctx.save();
-  ctx.rotate(0);
+  ctx.rotate(-(ang || 0));
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.beginPath();
   ctx.ellipse(0, 1, 9, 3, 0, 0, Math.PI * 2);
@@ -730,11 +731,11 @@ function desenharGrafico() {
 
     const rx = W * 0.22;
     const ry = H - 30;
-    const bx = Math.min(rx + 52, W - 26);
-    const by = ry - 26;
+    const bx = Math.min(rx + 58, W - 26);
+    const by = ry - 30;
     desenharPerseguição(rx, ry, bx, by, t, 'idle');
     desenharNota(bx, by, t);
-    desenharCorredor(rx, ry, t, 'idle');
+    desenharCorredor(rx, ry, t, 'idle', 0);
     return;
   }
 
@@ -780,23 +781,34 @@ function desenharGrafico() {
   ctx.fillStyle = '#00ff88';
   ctx.fill();
 
-  // ===== BONECO + NOTA =====
-  const idxRunner = Math.max(0, lastIdx - 2);
-  let rx = idxRunner * passoX;
-  let ry = pontoY(pontosGrafico[idxRunner], maxY);
+  // ===== BONECO NO MEIO DA LINHA (inclinado na subida) =====
+  const meioIdx = lastIdx < 4
+    ? Math.max(1, Math.floor(lastIdx / 2))
+    : Math.max(1, Math.min(lastIdx - 1, Math.floor(lastIdx * 0.55)));
 
-  // Nota sempre um pouco à frente e acima
-  let bx = lastX + 30;
-  let by = lastY - 22;
+  const rx = meioIdx * passoX;
+  const ry = pontoY(pontosGrafico[meioIdx], maxY);
+
+  // Inclinação real da linha no ponto do boneco
+  const aIdx = Math.max(0, meioIdx - 1);
+  const bIdx = Math.min(lastIdx, meioIdx + 1);
+  const ang = Math.atan2(
+    pontoY(pontosGrafico[bIdx], maxY) - pontoY(pontosGrafico[aIdx], maxY),
+    (bIdx - aIdx) * passoX
+  );
+
+  // ===== NOTA À FRENTE, MAIS ALTO NA CURVA =====
+  const notaIdx = Math.min(lastIdx, meioIdx + Math.max(2, Math.round(lastIdx * 0.3)));
+  let bx = notaIdx * passoX;
+  let by = pontoY(pontosGrafico[notaIdx], maxY) - 36;
 
   // Evita sair da tela
-  if (bx + 24 > W) bx = Math.max(24, W - 24);
-  if (by < 16) by = 16;
-  if (rx < 14) rx = 14;
+  if (bx + 24 > W - 6) bx = Math.max(26, W - 26);
+  if (by < 20) by = 20;
 
   desenharPerseguição(rx, ry, bx, by, t, estado);
   desenharNota(bx, by, t);
-  desenharCorredor(rx, ry, t, estado);
+  desenharCorredor(rx, ry, t, estado, ang);
 }
 
 /* Animação contínua (deixa o boneco sempre correndo) */
