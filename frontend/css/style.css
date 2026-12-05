@@ -325,6 +325,68 @@ canvas { width: 100%; height: 100%; display: block; }
 .history-item.win { border-color: #00ff88; color: #00ff88; background: rgba(0,255,136,0.1); }
 .history-item.loss { border-color: #ff4444; color: #ff4444; background: rgba(255,68,68,0.1); }
 
+/* ===== MODAL DEPÓSITO / PAGAMENTO ===== */
+.pay-badge {
+  display: flex; gap: 6px; justify-content: center; margin-bottom: 16px;
+}
+.pay-tag {
+  background: rgba(0,255,136,0.12); border: 1px solid rgba(0,255,136,0.35);
+  color: #00ff88; font-size: 0.68rem; font-weight: 900; letter-spacing: 0.5px;
+  padding: 4px 10px; border-radius: 8px;
+}
+.dep-value-wrap {
+  background: #111; border: 1px solid #222; border-radius: 14px;
+  padding: 12px 14px; margin-bottom: 12px; text-align: left;
+}
+.dep-label {
+  display: block; font-size: 0.68rem; color: #888;
+  text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px;
+}
+.dep-input-row { display: flex; align-items: center; gap: 8px; }
+.dep-prefix { font-size: 1.3rem; font-weight: 800; color: #00ff88; }
+.dep-input {
+  flex: 1; background: transparent; border: none; outline: none;
+  color: #fff; font-size: 1.5rem; font-weight: 800; width: 100%;
+  font-variant-numeric: tabular-nums; min-height: 44px;
+}
+.dep-pts { font-size: 0.85rem; color: #aaa; margin-top: 6px; }
+.dep-pts b { color: #00ff88; font-size: 1rem; }
+.dep-erro { color: #ff4444; font-size: 0.78rem; margin-top: 6px; min-height: 1em; }
+
+.dep-quick {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  gap: 6px; margin-bottom: 12px;
+}
+.dep-q {
+  background: #1a1a1a; border: 1px solid #333; color: #fff;
+  padding: 9px 4px; border-radius: 10px; font-size: 0.8rem;
+  font-weight: 700; cursor: pointer; min-height: 40px;
+}
+.dep-q.active { border-color: #00ff88; color: #00ff88; background: rgba(0,255,136,0.1); }
+
+.dep-info {
+  font-size: 0.72rem; color: #666; line-height: 1.5;
+  margin-bottom: 14px; text-align: center;
+}
+.dep-info b { color: #999; }
+
+.btn-pay {
+  width: 100%; height: 54px;
+  background: linear-gradient(180deg, #00ff88, #00cc6a);
+  border: none; border-radius: 14px; color: #000;
+  font-size: 1.1rem; font-weight: 900; cursor: pointer;
+  box-shadow: 0 0 30px rgba(0,255,136,0.35);
+  margin-bottom: 8px;
+}
+.btn-pay:active { transform: scale(0.98); }
+.btn-pay:disabled { opacity: 0.6; cursor: wait; }
+
+@media (max-width: 380px) {
+  .dep-q { font-size: 0.72rem; padding: 8px 2px; }
+  .dep-input { font-size: 1.3rem; }
+  .pay-tag { font-size: 0.6rem; padding: 3px 7px; }
+}
+
 /* ===== MODALS ===== */
 .modal {
   position: fixed; inset: 0; background: rgba(0,0,0,0.8);

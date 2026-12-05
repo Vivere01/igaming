@@ -13,6 +13,8 @@
     { "src": "/api/rodada/status", "dest": "/api/rodada/status.js" },
     { "src": "/api/rodada/sacar", "dest": "/api/rodada/sacar.js" },
     { "src": "/api/rodada/crash", "dest": "/api/rodada/crash.js" },
+    { "src": "/api/pagamento/criar", "dest": "/api/pagamento/criar.js" },
+    { "src": "/api/pagamento/status", "dest": "/api/pagamento/status.js" },
     { "src": "/api/admin/stats", "dest": "/api/admin/stats.js" },
     { "src": "/api/admin/usuario", "dest": "/api/admin/usuario.js" },
     { "src": "/admin", "dest": "/admin/index.html" },

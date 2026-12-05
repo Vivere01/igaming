@@ -117,12 +117,39 @@
 <div class="modal" id="modalDeposito">
   <div class="modal-card">
     <div class="modal-header">Adicionar pontos</div>
-    <div class="modal-body">
-      <div class="option" onclick="simularDeposito(10)">R$ 10,00 = 1.000 pts</div>
-      <div class="option" onclick="simularDeposito(50)">R$ 50,00 = 6.000 pts <span class="bonus">+20%</span></div>
-      <div class="option" onclick="simularDeposito(100)">R$ 100,00 = 13.000 pts <span class="bonus">+30%</span></div>
+
+    <div class="pay-badge">
+      <span class="pay-tag">PIX</span>
+      <span class="pay-tag">CARTÃO</span>
+      <span class="pay-tag">BOLETO</span>
     </div>
-    <button class="btn-close-modal" onclick="fecharDeposito()">Fechar</button>
+
+    <div class="dep-value-wrap">
+      <label class="dep-label">Valor da recarga</label>
+      <div class="dep-input-row">
+        <span class="dep-prefix">R$</span>
+        <input type="text" inputmode="decimal" class="dep-input" id="depValor" placeholder="20,00">
+      </div>
+      <div class="dep-pts" id="depPts">Você recebe: <b>2.000 pts</b></div>
+      <div class="dep-erro" id="depErro"></div>
+    </div>
+
+    <div class="dep-quick">
+      <button class="dep-q" data-v="20">R$ 20</button>
+      <button class="dep-q" data-v="50">R$ 50</button>
+      <button class="dep-q" data-v="100">R$ 100</button>
+      <button class="dep-q" data-v="500">R$ 500</button>
+      <button class="dep-q" data-v="1000">R$ 1.000</button>
+      <button class="dep-q" data-v="10000">R$ 10.000</button>
+    </div>
+
+    <div class="dep-info">
+      Mínimo <b>R$ 20,00</b> · Máximo <b>R$ 10.000,00</b><br>
+      1 R$ = 100 pts
+    </div>
+
+    <button class="btn-pay" id="btnPagar" onclick="iniciarPagamento()">PAGAR AGORA</button>
+    <button class="btn-close-modal" onclick="fecharDeposito()">Cancelar</button>
   </div>
 </div>
 

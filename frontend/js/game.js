@@ -858,15 +858,112 @@ function mostrarResultado(ganhou, valor, mult, efeitos) {
   elEf.innerHTML = (efeitos || []).map(e => `<div class="ef">${e}</div>`).join('');
 }
 
-// ===== DEPÓSITO =====
-function abrirDeposito() { $('modalDeposito').style.display = 'flex'; }
+// ===== DEPÓSITO (Stripe: PIX / Cartão / Boleto) =====
+function abrirDeposito() {
+  $('modalDeposito').style.display = 'flex';
+  $('depErro').textContent = '';
+  if (!$('depValor').value) $('depValor').value = '20,00';
+  atualizarPtsDeposito();
+}
 function fecharDeposito() { $('modalDeposito').style.display = 'none'; }
-function simularDeposito(valor) {
-  let pts = valor === 10 ? 1000 : valor === 50 ? 6000 : 13000;
-  saldo += pts;
-  atualizarSaldo();
-  fecharDeposito();
-  adicionarHistorico(`Depósito +${pts} pts`, true);
+
+function valorDepositoEmReais() {
+  const bruto = ($('depValor').value || '').trim().replace(/\s/g, '').replace(/\./g, '').replace(',', '.');
+  return parseFloat(bruto);
+}
+
+function atualizarPtsDeposito() {
+  const reais = valorDepositoEmReais();
+  const pts = isFinite(reais) && reais > 0 ? Math.round(reais * 100) : 0;
+  $('depPts').innerHTML = `Você recebe: <b>${pts.toLocaleString('pt-BR')} pts</b>`;
+}
+
+// inputs rápidos
+document.querySelectorAll('.dep-q').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.dep-q').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    $('depValor').value = parseFloat(btn.dataset.v).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+    atualizarPtsDeposito();
+    $('depErro').textContent = '';
+  });
+});
+if ($('depValor')) {
+  $('depValor').addEventListener('input', () => {
+    document.querySelectorAll('.dep-q').forEach(b => b.classList.remove('active'));
+    atualizarPtsDeposito();
+  });
+}
+
+async function iniciarPagamento() {
+  const reais = valorDepositoEmReais();
+  const erro = $('depErro');
+  const btn = $('btnPagar');
+  erro.textContent = '';
+
+  if (!isFinite(reais) || reais <= 0) {
+    erro.textContent = 'Informe um valor válido';
+    return;
+  }
+  if (reais < 20) {
+    erro.textContent = 'Valor mínimo de R$ 20,00';
+    return;
+  }
+  if (reais > 10000) {
+    erro.textContent = 'Valor máximo de R$ 10.000,00';
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'ABRINDO CHECKOUT...';
+
+  try {
+    const data = await api('pagamento/criar', 'POST', { valorReais: reais });
+    // Redireciona pra página segura do Stripe (PIX / Cartão / Boleto)
+    window.location.href = data.url;
+  } catch (e) {
+    erro.textContent = e.message;
+    btn.disabled = false;
+    btn.textContent = 'PAGAR AGORA';
+  }
+}
+
+// Retorno do Stripe
+async function verificarPagamentoRetorno() {
+  const params = new URLSearchParams(window.location.search);
+  const sessionId = params.get('session_id');
+  const status = params.get('pagamento');
+
+  if (!sessionId && !status) return;
+
+  // Limpa a URL
+  window.history.replaceState({}, '', window.location.pathname);
+
+  if (status === 'cancelado') {
+    abrirDeposito();
+    $('depErro').textContent = 'Pagamento cancelado.';
+    return;
+  }
+  if (!sessionId) return;
+
+  try {
+    const data = await api(`pagamento/status?session_id=${encodeURIComponent(sessionId)}`);
+    if (data.pago) {
+      saldo = data.novoSaldo;
+      atualizarSaldo();
+      adicionarHistorico(
+        data.ptsCreditados > 0 ? `Depósito +${data.ptsCreditados} pts` : 'Pagamento confirmado',
+        true
+      );
+      alert(data.ptsCreditados > 0
+        ? `✅ Pagamento confirmado!\n\n+${data.ptsCreditados} pontos creditados.\nSaldo: ${data.novoSaldo.toLocaleString('pt-BR')} pts`
+        : '✅ Pagamento já havia sido creditado.');
+    } else {
+      alert('Aguardando confirmação do pagamento. Recarregue em alguns segundos.');
+    }
+  } catch (e) {
+    alert('Erro ao confirmar pagamento: ' + e.message);
+  }
 }
 
 // ===== APRESTA RÁPIDA =====
@@ -912,3 +1009,4 @@ document.addEventListener('keydown', e => {
 // ===== INICIALIZA =====
 init();
 requestAnimationFrame(loopAnimacao);
+verificarPagamentoRetorno();
