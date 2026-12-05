@@ -80,3 +80,4 @@ npm install
 # Usar vercel dev para rodar API + frontend
 npx vercel dev
 ```
+
