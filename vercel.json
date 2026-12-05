@@ -12,6 +12,7 @@
     { "src": "/api/rodada/iniciar", "dest": "/api/rodada/iniciar.js" },
     { "src": "/api/rodada/status", "dest": "/api/rodada/status.js" },
     { "src": "/api/rodada/sacar", "dest": "/api/rodada/sacar.js" },
+    { "src": "/api/rodada/crash", "dest": "/api/rodada/crash.js" },
     { "src": "/api/admin/stats", "dest": "/api/admin/stats.js" },
     { "src": "/api/admin/usuario", "dest": "/api/admin/usuario.js" },
     { "src": "/admin", "dest": "/admin/index.html" },

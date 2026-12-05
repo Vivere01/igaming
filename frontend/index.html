@@ -27,6 +27,13 @@
 <div class="game-screen" id="gameScreen" style="display:none">
   <header class="app-header">
     <div class="logo">SAQUE<br>NO TEMPO</div>
+
+    <div class="streak-badge" id="streakBadge" style="display:none">
+      <span class="streak-flame">🔥</span>
+      <span class="streak-num" id="streakNum">0</span>
+      <div class="streak-bar"><div class="streak-fill" id="streakFill"></div></div>
+    </div>
+
     <div class="user-status">
       <div class="stat">
         <span class="label">Saldo</span>
@@ -34,6 +41,7 @@
         <span class="unit">pts</span>
       </div>
     </div>
+
     <div class="header-actions">
       <button class="btn-depositar" onclick="abrirDeposito()">+ Depositar</button>
       <button class="btn-conta" onclick="abrirConta()" title="Minha conta">👤</button>
@@ -42,13 +50,13 @@
   </header>
 
   <div class="game-layout">
-    <!-- Sidebar histórico ao vivo (como Aviator) -->
+    <!-- Sidebar histórico ao vivo -->
     <aside class="live-sidebar" id="liveSidebar">
       <div class="live-title">🎰 Jogadas recentes</div>
       <div class="live-feed" id="liveFeed"></div>
     </aside>
 
-    <!-- Área principal do jogo -->
+    <!-- Área principal -->
     <div class="game-main">
       <div class="game-container">
         <div class="countdown" id="countdown" style="display:none">Próxima rodada em 5s</div>
@@ -60,6 +68,15 @@
 
         <div class="chart-wrap">
           <canvas id="chart"></canvas>
+        </div>
+
+        <!-- ===== CARTAS DE BOOST ===== -->
+        <div class="cards-section" id="cardsSection">
+          <div class="cards-title">
+            🃏 Escolha seu boost
+            <span class="cards-cost" id="cardsCost"></span>
+          </div>
+          <div class="cards-row" id="cardsRow"></div>
         </div>
 
         <div class="controls">
@@ -117,6 +134,7 @@
       <div class="conta-avatar">👤</div>
       <div class="conta-email" id="contaEmail">-</div>
       <div class="conta-saldo">Saldo: <span id="contaSaldo">0</span> pts</div>
+      <div class="conta-streak">Sequência: <span id="contaStreak">0</span> 🔥</div>
       <div class="conta-id" id="contaId">-</div>
     </div>
     <div class="conta-actions">
@@ -132,6 +150,7 @@
   <div class="modal-card result-modal">
     <div class="result-big" id="modalValor">+0 pts</div>
     <div class="result-text" id="modalMsg">Resultado</div>
+    <div class="result-efeitos" id="modalEfeitos"></div>
     <button class="btn-restart" onclick="this.parentElement.parentElement.style.display='none'">CONTINUAR</button>
   </div>
 </div>
