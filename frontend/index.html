@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Saque no Tempo</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- Tela de Login/Cadastro -->
+<div class="auth-screen" id="authScreen">
+  <div class="auth-card">
+    <div class="auth-logo">SAQUE<br>NO TEMPO</div>
+    <div class="auth-tabs">
+      <button class="auth-tab active" onclick="mudarTab('login')">Entrar</button>
+      <button class="auth-tab" onclick="mudarTab('cadastro')">Criar Conta</button>
+    </div>
+    <input type="email" id="authEmail" placeholder="Seu email" class="auth-input">
+    <input type="password" id="authSenha" placeholder="Senha" class="auth-input">
+    <button class="btn-auth" id="btnAuth" onclick="fazerAuth()">ENTRAR</button>
+    <div class="auth-erro" id="authErro"></div>
+  </div>
+</div>
+
+<!-- Tela do Jogo -->
+<div class="game-screen" id="gameScreen" style="display:none">
+  <header class="app-header">
+    <div class="logo">SAQUE<br>NO TEMPO</div>
+    <div class="user-status">
+      <div class="stat">
+        <span class="label">Saldo</span>
+        <span class="value" id="saldo">0</span>
+        <span class="unit">pts</span>
+      </div>
+      <div class="stat">
+        <span class="label">Aposta</span>
+        <span class="value" id="aposta">50</span>
+        <span class="unit">pts</span>
+      </div>
+    </div>
+    <button class="btn-depositar" onclick="abrirDeposito()">+ Depositar</button>
+  </header>
+
+  <div class="game-container">
+    <div class="multiplier-wrap">
+      <div class="multiplier" id="multiplicador">1.00x</div>
+      <div class="sub-label" id="sub-label">Aguardando rodada...</div>
+    </div>
+
+    <div class="chart-wrap">
+      <canvas id="chart"></canvas>
+    </div>
+
+    <div class="controls">
+      <div class="bet-row">
+        <input type="number" class="bet-input" id="inputAposta" value="50" min="1">
+        <div class="quick-bets">
+          <button class="qb active" data-val="50">50</button>
+          <button class="qb" data-val="100">100</button>
+          <button class="qb" data-val="500">500</button>
+          <button class="qb" data-val="all">ALL</button>
+        </div>
+      </div>
+      <button class="btn-start" id="btnIniciar">INICIAR RODADA</button>
+    </div>
+
+    <div class="cashout-wrap">
+      <button class="btn-cashout" id="btnSacar" disabled>SACAR AGORA</button>
+    </div>
+  </div>
+
+  <div class="history">
+    <div class="history-title">Últimas rodadas</div>
+    <div class="history-list" id="historico"></div>
+  </div>
+</div>
+
+<!-- Modal depósito -->
+<div class="modal" id="modalDeposito">
+  <div class="modal-card">
+    <div class="modal-header">Adicionar pontos</div>
+    <div class="modal-body">
+      <div class="option" onclick="simularDeposito(10)">R$ 10,00 = 1.000 pts</div>
+      <div class="option" onclick="simularDeposito(50)">R$ 50,00 = 6.000 pts <span class="bonus">+20%</span></div>
+      <div class="option" onclick="simularDeposito(100)">R$ 100,00 = 13.000 pts <span class="bonus">+30%</span></div>
+    </div>
+    <button class="btn-close-modal" onclick="fecharDeposito()">Fechar</button>
+  </div>
+</div>
+
+<!-- Modal resultado -->
+<div class="modal" id="modalResultado">
+  <div class="modal-card result-modal">
+    <div class="result-big" id="modalValor">+0 pts</div>
+    <div class="result-text" id="modalMsg">Resultado</div>
+    <button class="btn-restart" onclick="fecharResultado()">JOGAR NOVAMENTE</button>
+  </div>
+</div>
+
+<script src="js/game.js"></script>
+</body>
+</html>
