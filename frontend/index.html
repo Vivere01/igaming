@@ -33,25 +33,26 @@
         <span class="value" id="saldo">0</span>
         <span class="unit">pts</span>
       </div>
-      <div class="stat">
-        <span class="label">Aposta</span>
-        <span class="value" id="aposta">50</span>
-        <span class="unit">pts</span>
-      </div>
     </div>
     <button class="btn-depositar" onclick="abrirDeposito()">+ Depositar</button>
   </header>
 
   <div class="game-container">
+    <!-- Countdown -->
+    <div class="countdown" id="countdown" style="display:none">Próxima rodada em 5s</div>
+
+    <!-- Multiplicador -->
     <div class="multiplier-wrap">
       <div class="multiplier" id="multiplicador">1.00x</div>
-      <div class="sub-label" id="sub-label">Aguardando rodada...</div>
+      <div class="sub-label" id="sub-label">Faça sua aposta...</div>
     </div>
 
+    <!-- Gráfico -->
     <div class="chart-wrap">
       <canvas id="chart"></canvas>
     </div>
 
+    <!-- Controles -->
     <div class="controls">
       <div class="bet-row">
         <input type="number" class="bet-input" id="inputAposta" value="50" min="1">
@@ -62,7 +63,15 @@
           <button class="qb" data-val="all">ALL</button>
         </div>
       </div>
-      <button class="btn-start" id="btnIniciar">INICIAR RODADA</button>
+
+      <!-- Auto cashout -->
+      <div class="auto-row">
+        <label class="auto-label">Auto-saque:</label>
+        <input type="number" class="auto-input" id="autoCashout" placeholder="Ex: 2.0" step="0.1" min="1.1">
+        <span class="auto-hint">x</span>
+      </div>
+
+      <button class="btn-start" id="btnIniciar">APOSTAR</button>
     </div>
 
     <div class="cashout-wrap">
@@ -94,7 +103,7 @@
   <div class="modal-card result-modal">
     <div class="result-big" id="modalValor">+0 pts</div>
     <div class="result-text" id="modalMsg">Resultado</div>
-    <button class="btn-restart" onclick="fecharResultado()">JOGAR NOVAMENTE</button>
+    <button class="btn-restart" onclick="this.parentElement.parentElement.style.display='none'">CONTINUAR</button>
   </div>
 </div>
 
