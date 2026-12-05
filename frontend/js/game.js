@@ -583,24 +583,176 @@ function resizeCanvas() {
 }
 window.addEventListener('resize', resizeCanvas);
 
+function pontoY(v, maxY) {
+  return elCanvas.height - (v / maxY) * (elCanvas.height - 30);
+}
+
+/* ===== BONEQUINHO CORRENDO ATRÁS DA NOTA ===== */
+function desenharNota(x, y, t) {
+  const bob = Math.sin(t / 130) * 3;
+  ctx.save();
+  ctx.translate(x, y + bob);
+
+  const w = 36, h = 21;
+  ctx.shadowColor = 'rgba(0,255,136,0.7)';
+  ctx.shadowBlur = 12;
+  ctx.fillStyle = '#00d96a';
+  ctx.strokeStyle = '#7dffb8';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(-w / 2, -h / 2, w, h, 4);
+  else ctx.rect(-w / 2, -h / 2, w, h);
+  ctx.fill();
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Cantinhos escuros (padrão de cédula)
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.fillRect(-w / 2 + 3, -h / 2 + 3, 6, 5);
+  ctx.fillRect(w / 2 - 9, -h / 2 + 3, 6, 5);
+  ctx.fillRect(-w / 2 + 3, h / 2 - 8, 6, 5);
+  ctx.fillRect(w / 2 - 9, h / 2 - 8, 6, 5);
+
+  // Cifrão
+  ctx.fillStyle = '#04351c';
+  ctx.font = 'bold 14px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('$', 0, 1);
+
+  ctx.restore();
+}
+
+function desenharMembro(ox, oy, ang, comp, cor, larg) {
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.rotate(ang);
+  ctx.strokeStyle = cor;
+  ctx.lineWidth = larg;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(0, comp);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function desenharCorredor(px, py, t, estado) {
+  ctx.save();
+  ctx.translate(px, py);
+
+  const caindo = estado === 'crashed';
+  if (caindo) {
+    ctx.rotate(Math.min(1.4, (t % 900) / 400));
+    ctx.globalAlpha = 0.85;
+  }
+
+  const fase = t / 52;
+  const perna1 = caindo ? 0.7 : Math.sin(fase) * 1.05;
+  const perna2 = caindo ? -0.5 : Math.sin(fase + Math.PI) * 1.05;
+  const braco1 = caindo ? 1.9 : Math.sin(fase + Math.PI) * 0.9;
+  const braco2 = caindo ? 2.2 : Math.sin(fase) * 0.9;
+
+  const cor = caindo ? '#ff5a5a' : '#ffffff';
+  const larg = 2.3;
+
+  // Sombra no chão
+  ctx.save();
+  ctx.rotate(0);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath();
+  ctx.ellipse(0, 1, 9, 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.strokeStyle = cor;
+  ctx.fillStyle = cor;
+  ctx.lineWidth = larg;
+  ctx.lineCap = 'round';
+
+  // Cabeça
+  ctx.beginPath();
+  ctx.arc(0, -28, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Tronco
+  ctx.beginPath();
+  ctx.moveTo(0, -22);
+  ctx.lineTo(0, -10);
+  ctx.stroke();
+
+  // Braços
+  desenharMembro(0, -19, braco1, 9.5, cor, larg);
+  desenharMembro(0, -19, braco2, 9.5, cor, larg);
+
+  // Pernas
+  desenharMembro(0, -10, perna1, 11, cor, larg + 0.4);
+  desenharMembro(0, -10, perna2, 11, cor, larg + 0.4);
+
+  ctx.restore();
+}
+
+function desenharPerseguição(rx, ry, bx, by, t, estado) {
+  // Rastro tracejado entre o boneco e a nota
+  ctx.save();
+  ctx.setLineDash([4, 5]);
+  ctx.lineDashOffset = -t / 18;
+  ctx.strokeStyle = estado === 'crashed'
+    ? 'rgba(255,90,90,0.5)'
+    : 'rgba(0,255,136,0.55)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(rx + 6, ry - 22);
+  ctx.lineTo(bx - 16, by + 4);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function desenharGrafico() {
-  ctx.clearRect(0, 0, elCanvas.width, elCanvas.height);
-  if (pontosGrafico.length < 2) return;
-  const passoX = elCanvas.width / (pontosGrafico.length - 1);
+  const W = elCanvas.width;
+  const H = elCanvas.height;
+  if (!W || !H) return;
+
+  const t = Date.now();
+  const estado = faseAtual === 'crashed' ? 'crashed' : 'flying';
+  ctx.clearRect(0, 0, W, H);
+
+  // ===== SEM CURVA AINDA (aguardando / repouso) =====
+  if (pontosGrafico.length < 2) {
+    ctx.beginPath();
+    ctx.strokeStyle = 'rgba(0,255,136,0.25)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 6]);
+    ctx.moveTo(0, H - 30);
+    ctx.lineTo(W, H - 30);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const rx = W * 0.22;
+    const ry = H - 30;
+    const bx = Math.min(rx + 52, W - 26);
+    const by = ry - 26;
+    desenharPerseguição(rx, ry, bx, by, t, 'idle');
+    desenharNota(bx, by, t);
+    desenharCorredor(rx, ry, t, 'idle');
+    return;
+  }
+
+  const passoX = W / (pontosGrafico.length - 1);
   const maxY = Math.max(maxYRef, pontosGrafico[pontosGrafico.length - 1]);
 
+  // Área preenchida
   ctx.beginPath();
-  ctx.moveTo(0, elCanvas.height);
+  ctx.moveTo(0, H);
   for (let i = 0; i < pontosGrafico.length; i++) {
-    const x = i * passoX;
-    const y = elCanvas.height - (pontosGrafico[i] / maxY) * (elCanvas.height - 30);
-    ctx.lineTo(x, y);
+    ctx.lineTo(i * passoX, pontoY(pontosGrafico[i], maxY));
   }
-  ctx.lineTo(elCanvas.width, elCanvas.height);
+  ctx.lineTo(W, H);
   ctx.closePath();
   ctx.fillStyle = 'rgba(0, 255, 136, 0.08)';
   ctx.fill();
 
+  // Linha
   ctx.beginPath();
   ctx.strokeStyle = '#00ff88';
   ctx.lineWidth = 3;
@@ -608,24 +760,49 @@ function desenharGrafico() {
   ctx.lineJoin = 'round';
   for (let i = 0; i < pontosGrafico.length; i++) {
     const x = i * passoX;
-    const y = elCanvas.height - (pontosGrafico[i] / maxY) * (elCanvas.height - 30);
+    const y = pontoY(pontosGrafico[i], maxY);
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   }
   ctx.stroke();
 
-  if (pontosGrafico.length > 0) {
-    const lastX = (pontosGrafico.length - 1) * passoX;
-    const lastY = elCanvas.height - (pontosGrafico[pontosGrafico.length - 1] / maxY) * (elCanvas.height - 30);
-    ctx.beginPath();
-    ctx.arc(lastX, lastY, 5, 0, Math.PI * 2);
-    ctx.fillStyle = '#00ff88';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(lastX, lastY, 12, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(0, 255, 136, 0.2)';
-    ctx.fill();
-  }
+  // Ponto da ponta
+  const lastIdx = pontosGrafico.length - 1;
+  const lastX = lastIdx * passoX;
+  const lastY = pontoY(pontosGrafico[lastIdx], maxY);
+
+  ctx.beginPath();
+  ctx.arc(lastX, lastY, 12, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(0, 255, 136, 0.2)';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(lastX, lastY, 5, 0, Math.PI * 2);
+  ctx.fillStyle = '#00ff88';
+  ctx.fill();
+
+  // ===== BONECO + NOTA =====
+  const idxRunner = Math.max(0, lastIdx - 2);
+  let rx = idxRunner * passoX;
+  let ry = pontoY(pontosGrafico[idxRunner], maxY);
+
+  // Nota sempre um pouco à frente e acima
+  let bx = lastX + 30;
+  let by = lastY - 22;
+
+  // Evita sair da tela
+  if (bx + 24 > W) bx = Math.max(24, W - 24);
+  if (by < 16) by = 16;
+  if (rx < 14) rx = 14;
+
+  desenharPerseguição(rx, ry, bx, by, t, estado);
+  desenharNota(bx, by, t);
+  desenharCorredor(rx, ry, t, estado);
+}
+
+/* Animação contínua (deixa o boneco sempre correndo) */
+function loopAnimacao() {
+  desenharGrafico();
+  requestAnimationFrame(loopAnimacao);
 }
 
 function atualizarCor(val) {
@@ -722,3 +899,4 @@ document.addEventListener('keydown', e => {
 
 // ===== INICIALIZA =====
 init();
+requestAnimationFrame(loopAnimacao);
