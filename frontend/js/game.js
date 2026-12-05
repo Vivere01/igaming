@@ -1,6 +1,6 @@
 /* =========================
    SAQUE NO TEMPO - Como Aviator/Blaze
-   Rodadas automáticas, apostas, saque
+   Rodadas automáticas + histórico ao vivo
    ========================= */
 
 let token = localStorage.getItem('token') || null;
@@ -10,18 +10,17 @@ let rodadaAtiva = false;
 let rodadaId = null;
 let multiplicadorAtual = 1.00;
 let crashPoint = 0;
-let pollInterval = null;
 let tabMode = 'login';
 let minhaAposta = 0;
 let jaApostou = false;
-let saqueAutomatico = 0; // 0 = desligado, senão multiplo alvo
+let saqueAutomatico = 0;
+let userEmail = '';
+let userId = '';
 
-// ===== ELEMENTOS =====
 const $ = id => document.getElementById(id);
 const elAuthScreen = $('authScreen');
 const elGameScreen = $('gameScreen');
 const elSaldo = $('saldo');
-const elAposta = $('aposta');
 const elMultiplicador = $('multiplicador');
 const elSubLabel = $('sub-label');
 const elBtnSacar = $('btnSacar');
@@ -33,23 +32,32 @@ const elAuthErro = $('authErro');
 const elBtnAuth = $('btnAuth');
 const elCountdown = $('countdown');
 const elAutoCashout = $('autoCashout');
+const elLiveFeed = $('liveFeed');
 const ctx = elCanvas.getContext('2d');
-
-const modalResultado = $('modalResultado');
 
 let pontosGrafico = [1.00];
 let maxYRef = 1.00;
 let roundTimer = null;
+let countdownInterval = null;
+let liveInterval = null;
+
+const TEMPO_BETTING = 5000;
+const TEMPO_CRASHED = 2000;
+
+let faseAtual = 'betting';
+
+// ===== NOMES SIMULADOS (histórico ao vivo) =====
+const NOMES = ['João S.','Maria P.','Carlos M.','Ana L.','Rafael T.','Fernanda R.','Pedro H.','Juliana C.','Lucas M.','Beatriz F.','Gustavo A.','Larissa B.','Felipe D.','Camila N.','Thiago R.','Patrícia G.','Diego V.','Amanda W.','Bruno K.','Sofia L.','Marcos P.','Isabela T.','Ricardo O.','Vanessa Q.','Eduardo J.','Renata Z.','Fábio X.','Carolina Y.','Anderson E.','Priscila U.'];
+
+function nomeAleatorio() {
+  return NOMES[Math.floor(Math.random() * NOMES.length)];
+}
 
 // ===== API =====
 async function api(endpoint, method = 'GET', body = null) {
-  const opts = {
-    method,
-    headers: { 'Content-Type': 'application/json' }
-  };
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
   if (token) opts.headers['Authorization'] = `Bearer ${token}`;
   if (body) opts.body = JSON.stringify(body);
-
   const resp = await fetch(`/api/${endpoint}`, opts);
   const data = await resp.json();
   if (!resp.ok) throw new Error(data.erro || 'Erro');
@@ -69,14 +77,14 @@ async function fazerAuth() {
   const email = $('authEmail').value;
   const senha = $('authSenha').value;
   if (!email || !senha) { elAuthErro.textContent = 'Preencha todos os campos'; return; }
-
   elBtnAuth.disabled = true;
   elBtnAuth.textContent = '...';
-
   try {
     const endpoint = tabMode === 'login' ? 'auth/login' : 'auth/cadastro';
     const data = await api(endpoint, 'POST', { email, senha });
     token = data.token;
+    userEmail = data.usuario.email;
+    userId = data.usuario.id;
     localStorage.setItem('token', token);
     saldo = data.usuario.saldoPts;
     atualizarSaldo();
@@ -94,14 +102,18 @@ function entrarNoJogo() {
   elGameScreen.style.display = 'flex';
   resizeCanvas();
   iniciarCicloRodadas();
+  iniciarLiveFeed();
 }
 
 function sair() {
   token = null;
   localStorage.removeItem('token');
   clearInterval(roundTimer);
+  clearInterval(countdownInterval);
+  clearInterval(liveInterval);
   elAuthScreen.style.display = 'flex';
   elGameScreen.style.display = 'none';
+  $('modalConta').style.display = 'none';
 }
 
 async function init() {
@@ -109,6 +121,8 @@ async function init() {
     try {
       const data = await api('saldo');
       saldo = data.saldoPts;
+      userEmail = data.email || '';
+      userId = data.id || '';
       atualizarSaldo();
       entrarNoJogo();
     } catch {
@@ -117,19 +131,61 @@ async function init() {
   }
 }
 
-// ===== CICLO DE RODADAS AUTOMÁTICAS (como Aviator) =====
-// Fase 1: BETTING (5s) - apostas abertas
-// Fase 2: FLIGHT - multiplicador sobe até crash
-// Fase 3: CRASHED (2s) - resultado
-// Repete
+// ===== CONTA =====
+function abrirConta() {
+  $('contaEmail').textContent = userEmail || 'usuário';
+  $('contaSaldo').textContent = saldo.toLocaleString('pt-BR');
+  $('contaId').textContent = userId || '-';
+  $('modalConta').style.display = 'flex';
+}
+function fecharConta() { $('modalConta').style.display = 'none'; }
 
-const TEMPO_BETTING = 5000; // 5 segundos para apostar
-const TEMPO_CRASHED = 2000; // 2 segundos mostrando resultado
+// ===== HISTÓRICO AO VIVO (tipo Aviator) =====
+function iniciarLiveFeed() {
+  clearInterval(liveInterval);
 
-let faseAtual = 'betting'; // betting | flight | crashed
-let tempoFase = 0;
-let countdownInterval = null;
+  // Popula inicial com algumas jogadas
+  for (let i = 0; i < 8; i++) adicionarLiveItem(true);
 
+  // Adiciona novas a cada 2-4 segundos
+  liveInterval = setInterval(() => adicionarLiveItem(false), 2000 + Math.random() * 2000);
+}
+
+function adicionarLiveItem(instant) {
+  const nome = nomeAleatorio();
+  const apostaVal = [10, 20, 50, 100, 200, 500, 1000][Math.floor(Math.random() * 7)];
+  const ganhou = Math.random() > 0.4; // 60% ganham (simulado)
+  const mult = ganhou
+    ? (1.1 + Math.random() * 8).toFixed(2)
+    : (1.0 + Math.random() * 0.5).toFixed(2);
+  const pts = ganhou ? Math.floor(apostaVal * parseFloat(mult)) : 0;
+
+  const item = document.createElement('div');
+  item.className = `live-item ${ganhou ? 'win' : 'loss'}`;
+  item.innerHTML = `
+    <div>
+      <div class="user-name">${nome}</div>
+      <div class="bet-val">${apostaVal} pts</div>
+    </div>
+    <div style="text-align:right">
+      <div class="multi-val">${mult}x</div>
+      <div class="pts">${ganhou ? '+' + pts : '-' + apostaVal}</div>
+    </div>
+  `;
+
+  if (instant) {
+    elLiveFeed.appendChild(item);
+  } else {
+    elLiveFeed.prepend(item);
+  }
+
+  // Mantém máximo 30 itens
+  while (elLiveFeed.children.length > 30) {
+    elLiveFeed.removeChild(elLiveFeed.lastChild);
+  }
+}
+
+// ===== CICLO DE RODADAS =====
 function iniciarCicloRodadas() {
   clearInterval(roundTimer);
   iniciarFaseBetting();
@@ -146,7 +202,6 @@ function iniciarFaseBetting() {
   pontosGrafico = [1.00];
   maxYRef = 1.00;
 
-  // UI betting
   elMultiplicador.textContent = '1.00x';
   elMultiplicador.className = 'multiplier';
   elSubLabel.textContent = 'Faça sua aposta...';
@@ -157,9 +212,8 @@ function iniciarFaseBetting() {
   document.body.style.filter = 'brightness(1)';
   desenharGrafico();
 
-  // Countdown
   let tempoRestante = TEMPO_BETTING / 1000;
-  elCountdown.textContent = `Próxima rodada em ${tempoRestante}s`;
+  elCountdown.textContent = `⏱ Próxima rodada em ${tempoRestante}s`;
   elCountdown.style.display = 'block';
 
   clearInterval(countdownInterval);
@@ -170,13 +224,12 @@ function iniciarFaseBetting() {
       elCountdown.style.display = 'none';
       iniciarFaseFlight();
     } else {
-      elCountdown.textContent = `Próxima rodada em ${tempoRestante}s`;
+      elCountdown.textContent = `⏱ Próxima rodada em ${tempoRestante}s`;
     }
   }, 1000);
 }
 
 async function iniciarFaseFlight() {
-  // Se apostou, criar rodada no servidor
   if (jaApostou && minhaAposta > 0) {
     try {
       const data = await api('rodada/iniciar', 'POST', { valor: minhaAposta });
@@ -185,13 +238,12 @@ async function iniciarFaseFlight() {
       saldo = data.novoSaldo;
       atualizarSaldo();
     } catch (e) {
-      console.error('Erro ao iniciar rodada:', e);
+      console.error('Erro:', e);
       elSubLabel.textContent = e.message;
       setTimeout(iniciarFaseBetting, 2000);
       return;
     }
   } else {
-    // Sem aposta - gerar crash local para acompanhar
     crashPoint = gerarCrashLocal();
   }
 
@@ -203,14 +255,13 @@ async function iniciarFaseFlight() {
 
   elMultiplicador.textContent = '1.00x';
   elMultiplicador.className = 'multiplier';
-  elSubLabel.textContent = 'VOANDO...';
+  elSubLabel.textContent = '🚀 VOANDO...';
   elBtnIniciar.disabled = true;
-  elBtnIniciar.textContent = 'APOSTA FEITA';
+  elBtnIniciar.textContent = jaApostou ? `APOSTOU ${minhaAposta} pts` : 'APOSTA FECHADA';
   elBtnSacar.disabled = !jaApostou;
   elInputAposta.disabled = true;
   elCountdown.style.display = 'none';
 
-  // Loop do multiplicador (local, suave)
   let aceleracao = 0.009;
   let tempo = 0;
 
@@ -226,12 +277,10 @@ async function iniciarFaseFlight() {
     if (multiplicadorAtual > maxYRef) maxYRef = multiplicadorAtual;
     desenharGrafico();
 
-    // Tensão
     document.body.style.filter = multiplicadorAtual > 3
       ? `brightness(${1 + Math.sin(tempo / 100) * 0.04})`
       : 'brightness(1)';
 
-    // Auto-cashout
     if (saqueAutomatico > 0 && jaApostou && multiplicadorAtual >= saqueAutomatico) {
       sacar();
       return;
@@ -256,61 +305,60 @@ function gerarCrashLocal() {
 function apostar() {
   if (faseAtual !== 'betting') return;
   if (jaApostou) return;
-
   aposta = parseInt(elInputAposta.value) || 0;
   if (aposta <= 0 || aposta > saldo) {
     elSubLabel.textContent = 'Saldo insuficiente';
     return;
   }
-
   jaApostou = true;
   minhaAposta = aposta;
-
   elBtnIniciar.disabled = true;
-  elBtnIniciar.textContent = `APOSTOU ${aposta} pts`;
-  elSubLabel.textContent = 'Aposta confirmada! Aguarde...';
+  elBtnIniciar.textContent = `✓ APOSTOU ${aposta} pts`;
+  elSubLabel.textContent = 'Aposta confirmada! Aguarde o voo...';
   elInputAposta.disabled = true;
 }
 
 // ===== SACAR =====
 async function sacar() {
   if (!rodadaAtiva || !jaApostou || !rodadaId) return;
-
   clearInterval(roundTimer);
   document.body.style.filter = 'brightness(1)';
 
   try {
     const data = await api('rodada/sacar', 'POST', { rodadaId });
-
     rodadaAtiva = false;
     saldo = data.saldoNovo;
     atualizarSaldo();
     jaApostou = false;
-
     elBtnSacar.disabled = true;
-    elBtnIniciar.disabled = true;
-
     adicionarHistorico(`Sacou ${data.multiplicador.toFixed(2)}x +${data.pagamento}`, true);
+    adicionarLiveItemProprio(data.multiplicador.toFixed(2), data.pagamento, true);
     mostrarResultado(true, data.pagamento, data.multiplicador);
-
     setTimeout(() => {
       modalResultado.style.display = 'none';
       iniciarFaseBetting();
     }, 3000);
-
   } catch (e) {
     elSubLabel.textContent = e.message;
-    // Retomar voo
-    roundTimer = setInterval(() => {
-      multiplicadorAtual += 0.009 * (1 + Date.now() / 100000);
-      if (multiplicadorAtual > crashPoint) multiplicadorAtual = crashPoint;
-      elMultiplicador.textContent = multiplicadorAtual.toFixed(2) + 'x';
-      if (multiplicadorAtual >= crashPoint) {
-        clearInterval(roundTimer);
-        finalizarCrash();
-      }
-    }, 40);
   }
+}
+
+function adicionarLiveItemProprio(mult, pts, ganhou) {
+  const item = document.createElement('div');
+  item.className = `live-item ${ganhou ? 'win' : 'loss'}`;
+  item.style.borderColor = ganhou ? '#00ff88' : '#ff4444';
+  item.innerHTML = `
+    <div>
+      <div class="user-name" style="color:#00ff88">⭐ VOCÊ</div>
+      <div class="bet-val">${minhaAposta} pts</div>
+    </div>
+    <div style="text-align:right">
+      <div class="multi-val">${mult}x</div>
+      <div class="pts">${ganhou ? '+' + pts : '-' + minhaAposta}</div>
+    </div>
+  `;
+  elLiveFeed.prepend(item);
+  while (elLiveFeed.children.length > 30) elLiveFeed.removeChild(elLiveFeed.lastChild);
 }
 
 // ===== FINALIZAR =====
@@ -318,7 +366,6 @@ function finalizarCrash() {
   rodadaAtiva = false;
   faseAtual = 'crashed';
   document.body.style.filter = 'brightness(1)';
-
   elMultiplicador.className = 'multiplier danger';
   elBtnSacar.disabled = true;
   elBtnIniciar.disabled = true;
@@ -326,13 +373,14 @@ function finalizarCrash() {
 
   if (jaApostou && minhaAposta > 0) {
     adicionarHistorico(`Crash ${crashPoint.toFixed(2)}x`, false);
+    adicionarLiveItemProprio(crashPoint.toFixed(2), 0, false);
     mostrarResultado(false, 0, crashPoint);
     setTimeout(() => {
       modalResultado.style.display = 'none';
       iniciarFaseBetting();
     }, 3000);
   } else {
-    elSubLabel.textContent = `Crash em ${crashPoint.toFixed(2)}x`;
+    elSubLabel.textContent = `💥 Crash em ${crashPoint.toFixed(2)}x`;
     adicionarHistorico(`Crash ${crashPoint.toFixed(2)}x`, false);
     setTimeout(iniciarFaseBetting, 2000);
   }
@@ -349,11 +397,9 @@ window.addEventListener('resize', resizeCanvas);
 function desenharGrafico() {
   ctx.clearRect(0, 0, elCanvas.width, elCanvas.height);
   if (pontosGrafico.length < 2) return;
-
   const passoX = elCanvas.width / (pontosGrafico.length - 1);
   const maxY = Math.max(maxYRef, pontosGrafico[pontosGrafico.length - 1]);
 
-  // Área preenchida
   ctx.beginPath();
   ctx.moveTo(0, elCanvas.height);
   for (let i = 0; i < pontosGrafico.length; i++) {
@@ -366,7 +412,6 @@ function desenharGrafico() {
   ctx.fillStyle = 'rgba(0, 255, 136, 0.08)';
   ctx.fill();
 
-  // Linha
   ctx.beginPath();
   ctx.strokeStyle = '#00ff88';
   ctx.lineWidth = 3;
@@ -380,7 +425,6 @@ function desenharGrafico() {
   }
   ctx.stroke();
 
-  // Ponto atual brilhante
   if (pontosGrafico.length > 0) {
     const lastX = (pontosGrafico.length - 1) * passoX;
     const lastY = elCanvas.height - (pontosGrafico[pontosGrafico.length - 1] / maxY) * (elCanvas.height - 30);
@@ -389,8 +433,8 @@ function desenharGrafico() {
     ctx.fillStyle = '#00ff88';
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(lastX, lastY, 10, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(0, 255, 136, 0.3)';
+    ctx.arc(lastX, lastY, 12, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0, 255, 136, 0.2)';
     ctx.fill();
   }
 }
@@ -403,7 +447,6 @@ function atualizarCor(val) {
 
 function atualizarSaldo() {
   elSaldo.textContent = saldo.toLocaleString('pt-BR');
-  elAposta.textContent = aposta.toLocaleString('pt-BR');
 }
 
 function adicionarHistorico(valor, ehVitoria) {
@@ -415,10 +458,10 @@ function adicionarHistorico(valor, ehVitoria) {
 }
 
 function mostrarResultado(ganhou, valor, mult) {
-  modalResultado.style.display = 'flex';
+  const modal = $('modalResultado');
+  modal.style.display = 'flex';
   const elValor = $('modalValor');
   const elMsg = $('modalMsg');
-
   if (ganhou) {
     elValor.textContent = `+${valor} pts`;
     elValor.className = 'result-big win';
@@ -450,9 +493,7 @@ document.querySelectorAll('.qb').forEach(btn => {
     aposta = parseInt(elInputAposta.value) || 0;
   });
 });
-elInputAposta.addEventListener('input', () => {
-  aposta = parseInt(elInputAposta.value) || 0;
-});
+elInputAposta.addEventListener('input', () => { aposta = parseInt(elInputAposta.value) || 0; });
 
 // ===== AUTO CASHOUT =====
 if (elAutoCashout) {
@@ -465,7 +506,6 @@ if (elAutoCashout) {
 elBtnIniciar.addEventListener('click', apostar);
 elBtnSacar.addEventListener('click', sacar);
 
-// Teclado
 document.addEventListener('keydown', e => {
   if (e.code === 'Space') {
     e.preventDefault();

@@ -34,54 +34,65 @@
         <span class="unit">pts</span>
       </div>
     </div>
-    <button class="btn-depositar" onclick="abrirDeposito()">+ Depositar</button>
+    <div class="header-actions">
+      <button class="btn-depositar" onclick="abrirDeposito()">+ Depositar</button>
+      <button class="btn-conta" onclick="abrirConta()" title="Minha conta">👤</button>
+      <button class="btn-sair" onclick="sair()" title="Sair">⎋</button>
+    </div>
   </header>
 
-  <div class="game-container">
-    <!-- Countdown -->
-    <div class="countdown" id="countdown" style="display:none">Próxima rodada em 5s</div>
+  <div class="game-layout">
+    <!-- Sidebar histórico ao vivo (como Aviator) -->
+    <aside class="live-sidebar" id="liveSidebar">
+      <div class="live-title">🎰 Jogadas recentes</div>
+      <div class="live-feed" id="liveFeed"></div>
+    </aside>
 
-    <!-- Multiplicador -->
-    <div class="multiplier-wrap">
-      <div class="multiplier" id="multiplicador">1.00x</div>
-      <div class="sub-label" id="sub-label">Faça sua aposta...</div>
-    </div>
+    <!-- Área principal do jogo -->
+    <div class="game-main">
+      <div class="game-container">
+        <div class="countdown" id="countdown" style="display:none">Próxima rodada em 5s</div>
 
-    <!-- Gráfico -->
-    <div class="chart-wrap">
-      <canvas id="chart"></canvas>
-    </div>
+        <div class="multiplier-wrap">
+          <div class="multiplier" id="multiplicador">1.00x</div>
+          <div class="sub-label" id="sub-label">Faça sua aposta...</div>
+        </div>
 
-    <!-- Controles -->
-    <div class="controls">
-      <div class="bet-row">
-        <input type="number" class="bet-input" id="inputAposta" value="50" min="1">
-        <div class="quick-bets">
-          <button class="qb active" data-val="50">50</button>
-          <button class="qb" data-val="100">100</button>
-          <button class="qb" data-val="500">500</button>
-          <button class="qb" data-val="all">ALL</button>
+        <div class="chart-wrap">
+          <canvas id="chart"></canvas>
+        </div>
+
+        <div class="controls">
+          <div class="bet-row">
+            <input type="number" class="bet-input" id="inputAposta" value="50" min="1">
+            <div class="quick-bets">
+              <button class="qb active" data-val="50">50</button>
+              <button class="qb" data-val="100">100</button>
+              <button class="qb" data-val="500">500</button>
+              <button class="qb" data-val="all">ALL</button>
+            </div>
+          </div>
+
+          <div class="auto-row">
+            <label class="auto-label">Auto-saque:</label>
+            <input type="number" class="auto-input" id="autoCashout" placeholder="2.0" step="0.1" min="1.1">
+            <span class="auto-hint">x</span>
+          </div>
+
+          <button class="btn-start" id="btnIniciar">APOSTAR</button>
+        </div>
+
+        <div class="cashout-wrap">
+          <button class="btn-cashout" id="btnSacar" disabled>SACAR AGORA</button>
         </div>
       </div>
 
-      <!-- Auto cashout -->
-      <div class="auto-row">
-        <label class="auto-label">Auto-saque:</label>
-        <input type="number" class="auto-input" id="autoCashout" placeholder="Ex: 2.0" step="0.1" min="1.1">
-        <span class="auto-hint">x</span>
+      <!-- Minhas últimas rodadas -->
+      <div class="my-history">
+        <div class="history-title">Minhas jogadas</div>
+        <div class="history-list" id="historico"></div>
       </div>
-
-      <button class="btn-start" id="btnIniciar">APOSTAR</button>
     </div>
-
-    <div class="cashout-wrap">
-      <button class="btn-cashout" id="btnSacar" disabled>SACAR AGORA</button>
-    </div>
-  </div>
-
-  <div class="history">
-    <div class="history-title">Últimas rodadas</div>
-    <div class="history-list" id="historico"></div>
   </div>
 </div>
 
@@ -95,6 +106,24 @@
       <div class="option" onclick="simularDeposito(100)">R$ 100,00 = 13.000 pts <span class="bonus">+30%</span></div>
     </div>
     <button class="btn-close-modal" onclick="fecharDeposito()">Fechar</button>
+  </div>
+</div>
+
+<!-- Modal conta -->
+<div class="modal" id="modalConta">
+  <div class="modal-card">
+    <div class="modal-header">Minha Conta</div>
+    <div class="conta-info">
+      <div class="conta-avatar">👤</div>
+      <div class="conta-email" id="contaEmail">-</div>
+      <div class="conta-saldo">Saldo: <span id="contaSaldo">0</span> pts</div>
+      <div class="conta-id" id="contaId">-</div>
+    </div>
+    <div class="conta-actions">
+      <button class="btn-conta-depositar" onclick="fecharConta(); abrirDeposito()">+ Depositar</button>
+      <button class="btn-conta-sair" onclick="sair()">Sair da conta</button>
+    </div>
+    <button class="btn-close-modal" onclick="fecharConta()">Fechar</button>
   </div>
 </div>
 
