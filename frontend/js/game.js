@@ -144,7 +144,7 @@ function entrarNoJogo() {
   resizeCanvas();
   iniciarCicloRodadas();
   iniciarLiveFeed();
-  Som.tocarMusica();          // música de fundo durante todo o jogo
+  Som.liberar();              // marca que entrou no jogo; áudio destrava no 1º toque
 }
 
 function sair() {
@@ -208,8 +208,6 @@ function alternarSom() {
   const mudo = Som.alternarMute();
   const btn = $('btnSom');
   if (btn) btn.textContent = mudo ? '🔇' : '🔊';
-  // Se desmutou e há token (usuário logado), garante que a música toque
-  if (!mudo && token) Som.tocarMusica();
 }
 // Estado inicial do botão
 document.addEventListener('DOMContentLoaded', () => {

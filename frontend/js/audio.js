@@ -1,11 +1,16 @@
 /* =========================
    ÁUDIO DO JOGO
    Síntese via Web Audio API — sem arquivos externos.
+
+   REGRA DO iOS: o AudioContext precisa ser CRIADO dentro de um gesto
+   do usuário. Criar fora do gesto e chamar resume() depois é recusado
+   em silêncio — por isso a música não tocava no celular.
    ========================= */
 
 const Som = (() => {
   let ctx = null;
   let master = null;
+  let limiter = null;
   let sfx = null;
   let music = null;
   let seqTimer = null;
@@ -14,52 +19,103 @@ const Som = (() => {
   let tocando = false;
 
   let mutado = localStorage.getItem('som_mudo') === '1';
-  let musicaLigada = localStorage.getItem('som_musica') !== '0'; // ligada por padrão
+  let musicaDesejada = localStorage.getItem('som_musica') !== '0'; // ligada por padrão
+  let noJogo = false;   // só avisa "toque para ativar" depois que ele entra na partida
 
-  // ---------- DESBLOQUEIO ----------
-  // Navegadores exigem um clique do usuário antes de criar áudio.
-  function desbloquear() {
-    if (!ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return null;
-      ctx = new AC();
+  // ---------- CONTEXTO (sempre dentro de um gesto) ----------
+  function criarContexto() {
+    if (ctx) return ctx;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
 
-      master = ctx.createGain();
-      master.gain.value = mutado ? 0 : 1;
-      master.connect(ctx.destination);
+    ctx = new AC();
 
-      sfx = ctx.createGain();
-      sfx.gain.value = 0.55;
-      sfx.connect(master);
+    // Limitador: evita estouro quando música + caixa registradora tocam juntas
+    limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -8;
+    limiter.knee.value = 14;
+    limiter.ratio.value = 6;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.25;
+    limiter.connect(ctx.destination);
 
-      music = ctx.createGain();
-      music.gain.value = 0.18;          // música de fundo (afina p/ caixa de som do celular)
-      music.connect(master);
-    }
-    if (ctx.state === 'suspended') ctx.resume();
+    master = ctx.createGain();
+    master.gain.value = mutado ? 0 : 1;
+    master.connect(limiter);
+
+    sfx = ctx.createGain();
+    sfx.gain.value = 0.75;
+    sfx.connect(master);
+
+    music = ctx.createGain();
+    music.gain.value = 0.45;           // era 0.18 — inaudível no alto-falante do celular
+    music.connect(master);
+
     return ctx;
-  }
-
-  // ---------- DESBLOQUEIO NO PRIMEIRO TOQUE (MOBILE) ----------
-  // iOS/Android só liberam áudio dentro de um gesto real. Sem isso, o
-  // contexto nasce "suspended" quando o login é automático (token) e a
-  // música fica muda até o usuário reiniciar a página.
-  function instalarDesbloqueioToque() {
-    const eventos = ['touchstart', 'touchend', 'mousedown', 'keydown', 'pointerdown'];
-    const handler = () => {
-      if (!ctx) return;                       // áudio ainda não foi solicitado
-      if (ctx.state !== 'suspended') return;
-      ctx.resume().then(() => {
-        // evita a rajada de notas atrasadas acumuladas durante a suspensão
-        if (proximoTempo < ctx.currentTime) proximoTempo = ctx.currentTime + 0.05;
-        if (musicaLigada && !mutado && !tocando) tocarMusica();
-      }).catch(() => { /* negado pelo navegador — o próximo toque tenta de novo */ });
-    };
-    eventos.forEach(ev => document.addEventListener(ev, handler, true));
   }
 
   function ativo() {
     return !!ctx && ctx.state === 'running' && !mutado;
+  }
+
+  // Tenta destravar. Só funciona quando chamado DENTRO de um gesto.
+  function desbloquear() {
+    criarContexto();
+    if (!ctx) return null;
+    if (ctx.state === 'suspended') {
+      ctx.resume().then(() => aoRodar()).catch(() => {});
+    }
+    if (ctx.state === 'running') aoRodar();
+    return ctx;
+  }
+
+  function aoRodar() {
+    // evita a rajada de notas atrasadas acumuladas durante a suspensão
+    if (ctx && proximoTempo < ctx.currentTime) proximoTempo = ctx.currentTime + 0.05;
+    esconderAviso();
+    if (musicaDesejada && !mutado) agendarMusica();
+  }
+
+  // ---------- AVISO VISUAL ----------
+  // Diz ao jogador o que falta fazer. Sem isso ele nunca sabe por que está mudo.
+  let avisoEl = null;
+
+  function mostrarAviso() {
+    if (avisoEl || !noJogo || !musicaDesejada || mutado) return;
+    if (!document.body) return;
+
+    avisoEl = document.createElement('button');
+    avisoEl.type = 'button';
+    avisoEl.id = 'avisoSom';
+    avisoEl.textContent = '🔊 Toque para ativar o som';
+    avisoEl.addEventListener('click', e => { e.stopPropagation(); desbloquear(); }, true);
+    document.body.appendChild(avisoEl);
+    requestAnimationFrame(() => avisoEl && avisoEl.classList.add('on'));
+  }
+
+  function esconderAviso() {
+    if (!avisoEl) return;
+    const el = avisoEl;
+    avisoEl = null;
+    el.classList.remove('on');
+    setTimeout(() => el.remove(), 400);
+  }
+
+  function atualizarAviso() {
+    const precisa = noJogo && musicaDesejada && !mutado && (!ctx || ctx.state !== 'running');
+    if (precisa) mostrarAviso();
+    else esconderAviso();
+  }
+
+  // ---------- DESBLOQUEIO NO PRIMEIRO TOQUE ----------
+  // O contexto é criado AQUI, dentro do gesto, que é o que o iOS exige.
+  function instalarDesbloqueioToque() {
+    const eventos = ['touchstart', 'touchend', 'mousedown', 'keydown', 'pointerdown', 'click'];
+    const handler = () => {
+      if (!musicaDesejada && !mutado && !ctx) return;  // nada a tocar ainda
+      desbloquear();
+    };
+    eventos.forEach(ev => document.addEventListener(ev, handler, true));
   }
 
   // ---------- PRIMITIVAS ----------
@@ -116,17 +172,17 @@ const Som = (() => {
     const t = ctx.currentTime + 0.001;
 
     // "KA" — mecanismo girando
-    ruido(t, 0.05, 600, 1600, 0.30);
+    ruido(t, 0.05, 600, 1600, 0.34);
     // "CHING" — sino metálico (acorde brilhante)
-    sino(t + 0.03, 1568, 0.55, 0.26);
-    sino(t + 0.035, 2093, 0.50, 0.18);
-    sino(t + 0.04, 3136, 0.35, 0.10);
+    sino(t + 0.03, 1568, 0.55, 0.30);
+    sino(t + 0.035, 2093, 0.50, 0.21);
+    sino(t + 0.04, 3136, 0.35, 0.12);
 
     // segundo "ka-ching" (a gaveta fechando)
-    ruido(t + 0.16, 0.05, 900, 2600, 0.26);
-    sino(t + 0.20, 1568, 0.70, 0.28);
-    sino(t + 0.205, 2349, 0.60, 0.18);
-    sino(t + 0.21, 3520, 0.40, 0.09);
+    ruido(t + 0.16, 0.05, 900, 2600, 0.30);
+    sino(t + 0.20, 1568, 0.70, 0.32);
+    sino(t + 0.205, 2349, 0.60, 0.21);
+    sino(t + 0.21, 3520, 0.40, 0.10);
   }
 
   function sino(t, freq, dur, vol) {
@@ -166,9 +222,10 @@ const Som = (() => {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(150, t);
     osc.frequency.exponentialRampToValueAtTime(45, t + 0.13);
-    g.gain.setValueAtTime(0.45, t);
+    g.gain.setValueAtTime(0.5, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
-    osc.connect(g); g.connect(music);
+    osc.connect(g);
+    g.connect(music);
     osc.start(t); osc.stop(t + 0.22);
   }
 
@@ -179,12 +236,12 @@ const Som = (() => {
 
   function caixa1(t) { // "snare" — ruído com corpo
     if (!ativo()) return;
-    ruido(t, 0.11, 1400, 4200, 0.22, music);
+    ruido(t, 0.11, 1400, 4200, 0.26, music);
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(190, t);
-    g.gain.setValueAtTime(0.16, t);
+    g.gain.setValueAtTime(0.20, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.10);
     osc.connect(g); g.connect(music);
     osc.start(t); osc.stop(t + 0.14);
@@ -196,16 +253,16 @@ const Som = (() => {
     const ac = ACORDES[barra];
 
     // BASSO — nas quatro batidas
-    if (p % 4 === 0) nota(t, ac.basso, 0.30, 'triangle', 0.34, 700);
+    if (p % 4 === 0) nota(t, ac.basso, 0.30, 'triangle', 0.40, 700);
 
     // ARPEGGIO — semicolcheias
     const idx = PADRAO_ARP[p % PADRAO_ARP.length];
-    nota(t, ac.arp[idx], 0.13, 'square', 0.085, 2800);
+    nota(t, ac.arp[idx], 0.13, 'square', 0.13, 2800);
 
     // BATERIA
     if (p === 0 || p === 8 || p === 11) kick(t);
     if (p === 4 || p === 12) caixa1(t);
-    if (p % 2 === 0) prato(t, p % 4 === 0 ? 0.11 : 0.06, true);
+    if (p % 2 === 0) prato(t, p % 4 === 0 ? 0.13 : 0.07, true);
   }
 
   function agendar() {
@@ -217,15 +274,32 @@ const Som = (() => {
     }
   }
 
-  function tocarMusica() {
-    if (!musicaLigada) return;
-    if (!desbloquear()) return;
+  function agendarMusica() {
+    if (!ctx || !musicaDesejada || mutado) return;
     if (tocando) return;
     tocando = true;
     passoAtual = 0;
     proximoTempo = ctx.currentTime + 0.08;
     agendar();
     seqTimer = setInterval(agendar, 45);
+  }
+
+  // Ponto de entrada chamado pelo jogo (costuma vir FORA de um gesto).
+  // Só respeita a preferência e tenta tocar — a criação real do contexto
+  // acontece no primeiro toque do jogador.
+  function tocarMusica() {
+    if (!musicaDesejada || mutado) { atualizarAviso(); return false; }
+    if (ctx && ctx.state === 'running') { agendarMusica(); atualizarAviso(); return true; }
+    desbloquear();
+    atualizarAviso();
+    return tocando;
+  }
+
+  // O jogo chama quando o jogador entra na partida: a partir daqui
+  // faz sentido mostrar o aviso "toque para ativar o som".
+  function liberar() {
+    noJogo = true;
+    return tocarMusica();
   }
 
   function pararMusica() {
@@ -238,15 +312,19 @@ const Som = (() => {
     mutado = !mutado;
     localStorage.setItem('som_mudo', mutado ? '1' : '0');
     if (master) master.gain.value = mutado ? 0 : 1;
+    if (!mutado) { desbloquear(); agendarMusica(); }
+    else pararMusica();
+    atualizarAviso();
     return mutado;
   }
 
   function alternarMusica() {
-    musicaLigada = !musicaLigada;
-    localStorage.setItem('som_musica', musicaLigada ? '1' : '0');
-    if (musicaLigada) tocarMusica();
+    musicaDesejada = !musicaDesejada;
+    localStorage.setItem('som_musica', musicaDesejada ? '1' : '0');
+    if (musicaDesejada) { desbloquear(); agendarMusica(); }
     else pararMusica();
-    return musicaLigada;
+    atualizarAviso();
+    return musicaDesejada;
   }
 
   // Pausa quando a aba some (economiza bateria)
@@ -255,24 +333,34 @@ const Som = (() => {
     if (document.hidden) {
       if (tocando) ctx.suspend();
     } else {
-      // No iOS o resume() fora de um gesto é recusado — o ouvinte de toque
-      // instalado abaixo tenta de novo no primeiro contato com a tela.
-      ctx.resume().then(() => {
-        if (proximoTempo < ctx.currentTime) proximoTempo = ctx.currentTime + 0.05;
-      }).catch(() => {});
+      // Fora de um gesto o iOS recusa — o ouvinte de toque tenta de novo.
+      ctx.resume().then(() => aoRodar()).catch(() => atualizarAviso());
     }
   });
 
+  // Recarregou a página com o áudio desligado pelo sistema
+  window.addEventListener('pageshow', () => setTimeout(atualizarAviso, 300));
+
   instalarDesbloqueioToque();
+
+  // Vigia o estado: se a música deveria tocar e não está tocando, avisa.
+  setInterval(atualizarAviso, 1500);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', atualizarAviso);
+  } else {
+    setTimeout(atualizarAviso, 500);
+  }
 
   return {
     desbloquear,
     caixa,
     tocarMusica,
+    liberar,
     pararMusica,
     alternarMute,
     alternarMusica,
     get mutado() { return mutado; },
-    get musicaLigada() { return musicaLigada; }
+    get musicaLigada() { return musicaDesejada; },
+    get destravado() { return !!ctx && ctx.state === 'running'; }
   };
 })();
