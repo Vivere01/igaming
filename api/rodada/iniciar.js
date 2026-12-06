@@ -55,7 +55,8 @@ module.exports = async (req, res) => {
 
   res.json({
     rodadaId: rodada.id,
-    crashPoint: rodada.crash_point,
+    // NUMERIC do Postgres volta como string — força número p/ animação do cliente
+    crashPoint: parseFloat(rodada.crash_point),
     valorDebitado: valor,
     boost: boostEscolhido,
     boostCusto,

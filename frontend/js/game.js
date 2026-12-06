@@ -153,6 +153,7 @@ function sair() {
   clearInterval(roundTimer);
   clearInterval(countdownInterval);
   clearInterval(liveInterval);
+  clearInterval(watchdogTimer);
   Som.pararMusica();
   elAuthScreen.style.display = 'flex';
   elGameScreen.style.display = 'none';
@@ -322,12 +323,36 @@ function mostrarCartas(sim) {
 }
 
 // ===== CICLO DE RODADAS =====
+// ===== WATCHDOG: garante que o jogo nunca trave sem refresh =====
+let watchdogTimer = null;
+let ultimaTransicaoTs = Date.now();
+
+function marcarTransicao() { ultimaTransicaoTs = Date.now(); }
+
+function iniciarWatchdog() {
+  clearInterval(watchdogTimer);
+  watchdogTimer = setInterval(() => {
+    if (!token || document.hidden) return;
+    // Fases legítimas duram no máx. ~10s (5s aposta + voo + 3,5s resultado)
+    if (Date.now() - ultimaTransicaoTs > 45000) {
+      console.warn('Watchdog: rodada travada — reiniciando o ciclo automaticamente');
+      clearInterval(roundTimer);
+      clearInterval(countdownInterval);
+      document.body.style.filter = 'brightness(1)';
+      $('modalResultado').style.display = 'none';
+      iniciarFaseBetting();
+    }
+  }, 5000);
+}
+
 function iniciarCicloRodadas() {
   clearInterval(roundTimer);
+  iniciarWatchdog();
   iniciarFaseBetting();
 }
 
 function iniciarFaseBetting() {
+  marcarTransicao();
   faseAtual = 'betting';
   rodadaAtiva = false;
   rodadaId = null;
@@ -376,7 +401,8 @@ async function iniciarFaseFlight() {
 
       const data = await api('rodada/iniciar', 'POST', payload);
       rodadaId = data.rodadaId;
-      crashPoint = data.crashPoint;
+      // Pode vir como string (NUMERIC do Postgres) — força número
+      crashPoint = Number(data.crashPoint) || 0;
       saldo = data.novoSaldo;
       minhaStreak = data.streak || minhaStreak;
       atualizarSaldo();
@@ -397,6 +423,7 @@ async function iniciarFaseFlight() {
   multiplicadorAtual = 1.00;
   pontosGrafico = [1.00];
   maxYRef = 1.00;
+  marcarTransicao();
 
   elMultiplicador.textContent = '1.00x';
   elMultiplicador.className = 'multiplier';
@@ -412,27 +439,35 @@ async function iniciarFaseFlight() {
   let tempo = 0;
 
   roundTimer = setInterval(() => {
-    tempo += 40;
-    multiplicadorAtual += aceleracao * (1 + tempo / 1800);
-    if (multiplicadorAtual > crashPoint) multiplicadorAtual = crashPoint;
+    try {
+      tempo += 40;
+      const cp = Number(crashPoint) || 1;
+      multiplicadorAtual = Number(multiplicadorAtual) + aceleracao * (1 + tempo / 1800);
+      if (multiplicadorAtual > cp) multiplicadorAtual = cp;
 
-    elMultiplicador.textContent = multiplicadorAtual.toFixed(2) + 'x';
-    atualizarCor(multiplicadorAtual);
+      elMultiplicador.textContent = multiplicadorAtual.toFixed(2) + 'x';
+      atualizarCor(multiplicadorAtual);
 
-    pontosGrafico.push(multiplicadorAtual);
-    if (multiplicadorAtual > maxYRef) maxYRef = multiplicadorAtual;
-    desenharGrafico();
+      pontosGrafico.push(multiplicadorAtual);
+      if (multiplicadorAtual > maxYRef) maxYRef = multiplicadorAtual;
+      desenharGrafico();
 
-    document.body.style.filter = multiplicadorAtual > 3
-      ? `brightness(${1 + Math.sin(tempo / 100) * 0.04})`
-      : 'brightness(1)';
+      document.body.style.filter = multiplicadorAtual > 3
+        ? `brightness(${1 + Math.sin(tempo / 100) * 0.04})`
+        : 'brightness(1)';
 
-    if (saqueAutomatico > 0 && jaApostou && multiplicadorAtual >= saqueAutomatico) {
-      sacar();
-      return;
-    }
+      if (saqueAutomatico > 0 && jaApostou && multiplicadorAtual >= saqueAutomatico) {
+        sacar();
+        return;
+      }
 
-    if (multiplicadorAtual >= crashPoint) {
+      if (multiplicadorAtual >= cp) {
+        clearInterval(roundTimer);
+        finalizarCrash();
+      }
+    } catch (err) {
+      // Qualquer erro no loop NÃO pode travar o jogo: finaliza e reinicia o ciclo
+      console.error('Erro no loop da rodada:', err);
       clearInterval(roundTimer);
       finalizarCrash();
     }
@@ -497,6 +532,7 @@ async function sacar() {
   try {
     const data = await api('rodada/sacar', 'POST', { rodadaId });
     rodadaAtiva = false;
+    marcarTransicao();
     saldo = data.saldoNovo;
     minhaStreak = data.streak;
     atualizarSaldo();
@@ -555,6 +591,7 @@ function adicionarLiveItemProprio(mult, pts, ganhou, boost) {
 
 // ===== FINALIZAR =====
 async function finalizarCrash() {
+  marcarTransicao();
   rodadaAtiva = false;
   faseAtual = 'crashed';
   document.body.style.filter = 'brightness(1)';
@@ -565,6 +602,7 @@ async function finalizarCrash() {
 
   const tinhaAposta = jaApostou && minhaAposta > 0;
   const boostUsado = minhaBoost;
+  const cp = Number(crashPoint) || 0;   // defesa: pode vir como string
 
   // Processa no servidor (escudo, streak)
   let servidor = null;
@@ -580,17 +618,17 @@ async function finalizarCrash() {
       efeitos.push(`💔 Streak de ${servidor.streakPerdido} quebrou`);
     }
 
-    adicionarHistorico(`Crash ${crashPoint.toFixed(2)}x`, false);
-    adicionarLiveItemProprio(crashPoint.toFixed(2), 0, false, boostUsado);
-    mostrarResultado(false, servidor && servidor.reembolso > 0 ? -servidor.reembolso : -minhaAposta, crashPoint, efeitos);
+    adicionarHistorico(`Crash ${cp.toFixed(2)}x`, false);
+    adicionarLiveItemProprio(cp.toFixed(2), 0, false, boostUsado);
+    mostrarResultado(false, servidor && servidor.reembolso > 0 ? -servidor.reembolso : -minhaAposta, cp, efeitos);
 
     setTimeout(() => {
       $('modalResultado').style.display = 'none';
       iniciarFaseBetting();
     }, 3500);
   } else {
-    elSubLabel.textContent = `💥 Crash em ${crashPoint.toFixed(2)}x`;
-    adicionarHistorico(`Crash ${crashPoint.toFixed(2)}x`, false);
+    elSubLabel.textContent = `💥 Crash em ${cp.toFixed(2)}x`;
+    adicionarHistorico(`Crash ${cp.toFixed(2)}x`, false);
     setTimeout(iniciarFaseBetting, 2000);
   }
   jaApostou = false;
