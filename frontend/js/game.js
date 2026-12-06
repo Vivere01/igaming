@@ -112,6 +112,10 @@ async function fazerAuth() {
   const email = $('authEmail').value;
   const senha = $('authSenha').value;
   if (!email || !senha) { elAuthErro.textContent = 'Preencha todos os campos'; return; }
+
+  // Clique do usuário = desbloqueio de áudio (exigência dos navegadores)
+  Som.desbloquear();
+
   elBtnAuth.disabled = true;
   elBtnAuth.textContent = '...';
   try {
@@ -140,6 +144,7 @@ function entrarNoJogo() {
   resizeCanvas();
   iniciarCicloRodadas();
   iniciarLiveFeed();
+  Som.tocarMusica();          // música de fundo durante todo o jogo
 }
 
 function sair() {
@@ -148,6 +153,7 @@ function sair() {
   clearInterval(roundTimer);
   clearInterval(countdownInterval);
   clearInterval(liveInterval);
+  Som.pararMusica();
   elAuthScreen.style.display = 'flex';
   elGameScreen.style.display = 'none';
   $('modalConta').style.display = 'none';
@@ -195,6 +201,20 @@ function abrirConta() {
   $('modalConta').style.display = 'flex';
 }
 function fecharConta() { $('modalConta').style.display = 'none'; }
+
+// ===== SOM =====
+function alternarSom() {
+  const mudo = Som.alternarMute();
+  const btn = $('btnSom');
+  if (btn) btn.textContent = mudo ? '🔇' : '🔊';
+  // Se desmutou e há token (usuário logado), garante que a música toque
+  if (!mudo && token) Som.tocarMusica();
+}
+// Estado inicial do botão
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = $('btnSom');
+  if (btn) btn.textContent = Som.mutado ? '🔇' : '🔊';
+});
 
 // ===== HISTÓRICO AO VIVO =====
 function iniciarLiveFeed() {
@@ -485,6 +505,7 @@ async function sacar() {
     elBtnSacar.disabled = true;
 
     const efeitos = data.efeitos || [];
+    Som.caixa();   // "ka-ching!" — acertou o saque
     adicionarHistorico(`Sacou ${data.multiplicador.toFixed(2)}x +${data.pagamento}`, true);
     adicionarLiveItemProprio(data.multiplicador.toFixed(2), data.pagamento, true, minhaBoost);
     mostrarResultado(true, data.pagamento, data.multiplicador, efeitos);
