@@ -33,11 +33,29 @@ const Som = (() => {
       sfx.connect(master);
 
       music = ctx.createGain();
-      music.gain.value = 0.14;          // música bem baixa
+      music.gain.value = 0.18;          // música de fundo (afina p/ caixa de som do celular)
       music.connect(master);
     }
     if (ctx.state === 'suspended') ctx.resume();
     return ctx;
+  }
+
+  // ---------- DESBLOQUEIO NO PRIMEIRO TOQUE (MOBILE) ----------
+  // iOS/Android só liberam áudio dentro de um gesto real. Sem isso, o
+  // contexto nasce "suspended" quando o login é automático (token) e a
+  // música fica muda até o usuário reiniciar a página.
+  function instalarDesbloqueioToque() {
+    const eventos = ['touchstart', 'touchend', 'mousedown', 'keydown', 'pointerdown'];
+    const handler = () => {
+      if (!ctx) return;                       // áudio ainda não foi solicitado
+      if (ctx.state !== 'suspended') return;
+      ctx.resume().then(() => {
+        // evita a rajada de notas atrasadas acumuladas durante a suspensão
+        if (proximoTempo < ctx.currentTime) proximoTempo = ctx.currentTime + 0.05;
+        if (musicaLigada && !mutado && !tocando) tocarMusica();
+      }).catch(() => { /* negado pelo navegador — o próximo toque tenta de novo */ });
+    };
+    eventos.forEach(ev => document.addEventListener(ev, handler, true));
   }
 
   function ativo() {
@@ -234,9 +252,18 @@ const Som = (() => {
   // Pausa quando a aba some (economiza bateria)
   document.addEventListener('visibilitychange', () => {
     if (!ctx) return;
-    if (document.hidden) { if (tocando) { ctx.suspend(); } }
-    else { ctx.resume(); }
+    if (document.hidden) {
+      if (tocando) ctx.suspend();
+    } else {
+      // No iOS o resume() fora de um gesto é recusado — o ouvinte de toque
+      // instalado abaixo tenta de novo no primeiro contato com a tela.
+      ctx.resume().then(() => {
+        if (proximoTempo < ctx.currentTime) proximoTempo = ctx.currentTime + 0.05;
+      }).catch(() => {});
+    }
   });
+
+  instalarDesbloqueioToque();
 
   return {
     desbloquear,
