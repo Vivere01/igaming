@@ -1,5 +1,17 @@
 const { pool, initDB } = require('../../lib/db');
 const { exigirAdmin } = require('../../lib/admin');
+const { carregarTeto, salvarConfig, normalizar, TETO_MINIMO } = require('../../lib/config');
+
+// ============================================================
+// UMA função para duas rotas (o plano Hobby permite 12):
+//   /api/admin/stats   → números do dashboard
+//   /api/admin/config  → leitura/gravação do teto de multiplicador
+// ============================================================
+function ehRotaConfig(req) {
+  if (req.query && req.query.rota === 'config') return true;
+  const url = String(req.url || req.originalUrl || '');
+  return url.indexOf('/api/admin/config') !== -1;
+}
 
 module.exports = async (req, res) => {
   const auth = await exigirAdmin(req);
@@ -7,6 +19,74 @@ module.exports = async (req, res) => {
 
   await initDB();
 
+  if (ehRotaConfig(req)) {
+    if (req.method === 'GET') return lerConfig(req, res);
+    if (req.method === 'PUT') return gravarConfig(req, res);
+    return res.status(405).json({ erro: 'Método não permitido' });
+  }
+
+  return stats(req, res);
+};
+
+// ---------------- PROBABILIDADES ----------------
+async function lerConfig(req, res) {
+  const { teto, caixa, config } = await carregarTeto();
+
+  res.json({
+    config,
+    caixaReais: caixa,
+    tetoAtivo: teto,
+    tetoMinimo: TETO_MINIMO
+  });
+}
+
+async function gravarConfig(req, res) {
+  const bruto = req.body && req.body.config;
+  if (!bruto || typeof bruto !== 'object') {
+    return res.status(400).json({ erro: 'Configuração ausente' });
+  }
+
+  // Validação explícita: um teto malformado afetaria TODAS as rodadas.
+  const tetoPadrao = Number(bruto.tetoPadrao);
+  if (tetoPadrao !== 0 && (!Number.isFinite(tetoPadrao) || tetoPadrao < TETO_MINIMO || tetoPadrao > 50)) {
+    return res.status(400).json({
+      erro: `Teto padrão inválido. Use 0 (sem limite) ou um valor entre ${TETO_MINIMO} e 50.`
+    });
+  }
+
+  const regras = Array.isArray(bruto.regras) ? bruto.regras : [];
+  if (regras.length > 50) {
+    return res.status(400).json({ erro: 'Máximo de 50 regras' });
+  }
+  for (const r of regras) {
+    const teto = Number(r.teto);
+    const caixa = Number(r.caixaMinimoReais);
+    if (!Number.isFinite(teto) || teto < TETO_MINIMO || teto > 50) {
+      return res.status(400).json({ erro: `Regra com teto inválido (${r.teto}).` });
+    }
+    if (!Number.isFinite(caixa) || caixa < 0) {
+      return res.status(400).json({ erro: `Regra com caixa inválido (${r.caixaMinimoReais}).` });
+    }
+  }
+
+  try {
+    const salvo = await salvarConfig(bruto);
+    const { teto, caixa } = await carregarTeto();
+
+    res.json({
+      ok: true,
+      config: salvo,
+      caixaReais: caixa,
+      tetoAtivo: teto
+    });
+  } catch (e) {
+    console.error('salvar config:', e.message);
+    res.status(500).json({ erro: 'Não foi possível salvar a configuração' });
+  }
+}
+
+// ---------------- DASHBOARD ----------------
+async function stats(req, res) {
   // Total de usuários
   const users = await pool.query('SELECT COUNT(*) as total FROM usuarios');
 
@@ -50,4 +130,4 @@ module.exports = async (req, res) => {
     ultimasApostas: ultimas.rows,
     usuarios: usuarios.rows
   });
-};
+}

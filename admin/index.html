@@ -56,6 +56,63 @@
     font-size: 0.82rem; line-height: 1.5; color: #ccc;
   }
 
+  /* Probabilidades */
+  .prob-resumo { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+  .prob-bloco {
+    flex: 1; min-width: 160px; background: #111; border: 1px solid #262626;
+    border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .prob-rot { font-size: 0.72rem; color: #888; text-transform: uppercase; letter-spacing: .04em; }
+  .prob-valor { font-size: 1.25rem; font-weight: 800; color: #fff; }
+  .prob-valor.destaque { color: #00ff88; }
+
+  .prob-check {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 16px;
+    background: #111; border: 1px solid #262626; border-radius: 10px;
+    padding: 13px 14px; cursor: pointer; font-size: 0.88rem; font-weight: 700;
+  }
+  .prob-check input { width: 20px; height: 20px; accent-color: #00ff88; cursor: pointer; }
+
+  .prob-campo { margin-bottom: 16px; }
+  .prob-campo > label { display: block; font-size: 0.82rem; font-weight: 700; color: #ddd; margin-bottom: 5px; }
+  .prob-campo > small { display: block; font-size: 0.74rem; color: #888; margin-bottom: 9px; line-height: 1.45; }
+  .prob-campo input[type="number"] {
+    width: 100%; background: #0d0d0d; border: 1px solid #333; border-radius: 9px;
+    color: #fff; padding: 11px 12px; font-size: 0.95rem; font-weight: 700;
+  }
+  .prob-campo input[type="number"]:focus { outline: none; border-color: #00ff88; }
+
+  .prob-rot-row, .prob-reg {
+    display: grid; grid-template-columns: 1fr 24px 1fr 38px; gap: 8px; align-items: center;
+  }
+  .prob-rot-row { font-size: 0.7rem; color: #777; text-transform: uppercase; margin-bottom: 5px; }
+  .prob-reg { margin-bottom: 8px; }
+  .prob-reg .pr-sep { text-align: center; color: #666; font-weight: 700; }
+  .prob-reg input {
+    background: #0d0d0d; border: 1px solid #333; border-radius: 8px; color: #fff;
+    padding: 9px 10px; font-size: 0.88rem; font-weight: 700; min-width: 0;
+  }
+  .prob-reg input:focus { outline: none; border-color: #00ff88; }
+  .pr-del {
+    background: rgba(255,68,68,0.14); border: 1px solid rgba(255,68,68,0.4);
+    color: #ff4444; border-radius: 8px; height: 38px; cursor: pointer; font-size: 0.9rem;
+  }
+  .prob-vazio { font-size: 0.78rem; color: #777; padding: 10px 0; }
+
+  .btn-add-reg {
+    background: #161616; border: 1px dashed #3a3a3a; color: #00ff88;
+    border-radius: 9px; padding: 10px 14px; font-size: 0.8rem; font-weight: 700;
+    cursor: pointer; margin-top: 4px;
+  }
+  .btn-add-reg:hover { border-color: #00ff88; }
+
+  .prob-erro { color: #ff4444; font-size: 0.8rem; font-weight: 700; margin-bottom: 10px; min-height: 1em; }
+  .btn-salvar {
+    width: 100%; background: #00ff88; color: #000; border: none; border-radius: 10px;
+    padding: 14px; font-size: 0.9rem; font-weight: 800; cursor: pointer;
+  }
+  .btn-salvar:disabled { opacity: .6; cursor: wait; }
+
   .rtp-box { background: linear-gradient(135deg, #1a1a1a, #111); border: 1px solid #333; }
   .rtp-valor { font-size: 2rem; font-weight: 900; color: #00ff88; }
 
@@ -90,6 +147,7 @@
       <a onclick="mudarSecao('usuarios')">👥 Usuários</a>
       <a onclick="mudarSecao('apostas')">🎰 Apostas</a>
       <a onclick="mudarSecao('saques')">💰 Saques <span id="badgeSaques" class="badge-saq">0</span></a>
+      <a onclick="mudarSecao('probabilidades')">🎯 Probabilidades</a>
     </nav>
   </div>
 
@@ -175,6 +233,62 @@
           </thead>
           <tbody id="tabelaSaques"></tbody>
         </table>
+      </div>
+    </div>
+
+    <!-- Probabilidades -->
+    <div id="secProbabilidades" style="display:none">
+      <div class="card">
+        <div class="section-title">Controle de Probabilidades</div>
+        <div class="saq-help">
+          Define o <b>máximo de multiplicador</b> que uma rodada pode alcançar.
+          O valor é aplicado no servidor <b>no momento de gerar o crash</b> — nenhuma
+          rodada passa do teto, mesmo que o jogador tente sacar acima.
+        </div>
+
+        <div class="prob-resumo">
+          <div class="prob-bloco">
+            <span class="prob-rot">Caixa (soma dos depósitos)</span>
+            <span class="prob-valor" id="probCaixa">—</span>
+          </div>
+          <div class="prob-bloco">
+            <span class="prob-rot">Teto em vigor agora</span>
+            <span class="prob-valor destaque" id="probTetoAtivo">—</span>
+          </div>
+          <div class="prob-bloco">
+            <span class="prob-rot">RTP real</span>
+            <span class="prob-valor" id="probRtp">—</span>
+          </div>
+        </div>
+
+        <label class="prob-check">
+          <input type="checkbox" id="probAtivo">
+          <span>Ativar controle de probabilidades</span>
+        </label>
+
+        <div class="prob-campo">
+          <label>Teto padrão (multiplicador máximo)</label>
+          <input type="number" id="probTetoPadrao" step="0.01" min="0" max="50" placeholder="1.20">
+          <small>Use <b>1.20</b> para ninguém sacar acima de 1,20x · <b>0</b> = sem limite</small>
+        </div>
+
+        <div class="prob-campo">
+          <label>Regras por caixa</label>
+          <small>
+            Quando o caixa atingir o valor, o teto muda sozinho.
+            A regra <b>maior que for atingida</b> é a que vale.
+          </small>
+          <div class="prob-rot-row">
+            <span>Caixa ≥ R$</span>
+            <span>Teto</span>
+            <span></span>
+          </div>
+          <div id="probRegras"></div>
+          <button class="btn-add-reg" onclick="adicionarRegra()">+ Adicionar regra</button>
+        </div>
+
+        <div class="prob-erro" id="probErro"></div>
+        <button class="btn-salvar" id="btnSalvarProb" onclick="salvarProbabilidades()">SALVAR CONFIGURAÇÃO</button>
       </div>
     </div>
   </div>
@@ -306,8 +420,10 @@ function mudarSecao(sec) {
   document.getElementById('secUsuarios').style.display = sec==='usuarios' ? 'block' : 'none';
   document.getElementById('secApostas').style.display = sec==='apostas' ? 'block' : 'none';
   document.getElementById('secSaques').style.display = sec==='saques' ? 'block' : 'none';
+  document.getElementById('secProbabilidades').style.display = sec==='probabilidades' ? 'block' : 'none';
 
   if (sec === 'saques') carregarSaques();
+  if (sec === 'probabilidades') carregarProbabilidades();
 }
 
 // ===== FILA DE SAQUES =====
@@ -389,6 +505,140 @@ async function processarSaque(id, acao) {
     carregarSaques(true);
   } catch(e) {
     alert(e.message);
+  }
+}
+
+// ===== CONTROLE DE PROBABILIDADES =====
+let probDados = { ativo: true, tetoPadrao: 0, regras: [] };
+
+async function carregarProbabilidades() {
+  if (!token) return sair();
+  const erro = document.getElementById('probErro');
+  erro.textContent = '';
+
+  try {
+    const r = await fetch('/api/admin/config', {
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+    if (r.status === 403) {
+      erro.textContent = 'Acesso restrito a administradores.';
+      return;
+    }
+    if (!r.ok) throw new Error('Erro ao carregar a configuração');
+
+    const d = await r.json();
+    probDados = d.config || { ativo: true, tetoPadrao: 0, regras: [] };
+    if (!Array.isArray(probDados.regras)) probDados.regras = [];
+
+    document.getElementById('probCaixa').textContent =
+      'R$ ' + Number(d.caixaReais || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+    document.getElementById('probTetoAtivo').textContent =
+      d.tetoAtivo > 0 ? d.tetoAtivo.toFixed(2) + 'x' : 'sem limite';
+
+    document.getElementById('probAtivo').checked = probDados.ativo !== false;
+    document.getElementById('probTetoPadrao').value =
+      probDados.tetoPadrao > 0 ? probDados.tetoPadrao : '';
+
+    renderizarRegras();
+
+    if (statsData && typeof statsData.rtp === 'number') {
+      document.getElementById('probRtp').textContent = statsData.rtp.toFixed(2) + '%';
+    }
+  } catch (e) {
+    erro.textContent = e.message;
+  }
+}
+
+function renderizarRegras() {
+  const alvo = document.getElementById('probRegras');
+
+  if (!probDados.regras.length) {
+    alvo.innerHTML = '<div class="prob-vazio">Nenhuma regra — vale apenas o teto padrão.</div>';
+    return;
+  }
+
+  alvo.innerHTML = probDados.regras.map((r, i) => `
+    <div class="prob-reg">
+      <input type="number" class="pr-caixa" min="0" step="100"
+             value="${r.caixaMinimoReais}" placeholder="5000">
+      <span class="pr-sep">→</span>
+      <input type="number" class="pr-teto" min="1.01" max="50" step="0.01"
+             value="${r.teto}" placeholder="2.00">
+      <button class="pr-del" onclick="removerRegra(${i})" title="Remover">✕</button>
+    </div>
+  `).join('');
+}
+
+function lerRegrasDaTela() {
+  const linhas = document.querySelectorAll('#probRegras .prob-reg');
+  if (!linhas.length) return;
+  probDados.regras = Array.from(linhas).map(l => ({
+    caixaMinimoReais: parseFloat(l.querySelector('.pr-caixa').value) || 0,
+    teto: parseFloat(l.querySelector('.pr-teto').value) || 0
+  }));
+}
+
+function adicionarRegra() {
+  lerRegrasDaTela();
+  probDados.regras.push({ caixaMinimoReais: 5000, teto: 2 });
+  renderizarRegras();
+}
+
+function removerRegra(i) {
+  lerRegrasDaTela();
+  probDados.regras.splice(i, 1);
+  renderizarRegras();
+}
+
+async function salvarProbabilidades() {
+  const erro = document.getElementById('probErro');
+  const btn = document.getElementById('btnSalvarProb');
+  erro.textContent = '';
+
+  lerRegrasDaTela();
+
+  const tetoPadrao = parseFloat(document.getElementById('probTetoPadrao').value);
+  const ativo = document.getElementById('probAtivo').checked;
+
+  if (!isNaN(tetoPadrao) && tetoPadrao > 0 && tetoPadrao < 1.01) {
+    erro.textContent = 'Teto padrão inválido: use 0 (sem limite) ou valores a partir de 1,01.';
+    return;
+  }
+
+  const payload = {
+    config: {
+      ativo,
+      tetoPadrao: isNaN(tetoPadrao) ? 0 : tetoPadrao,
+      regras: probDados.regras.filter(r => r.teto >= 1.01)
+    }
+  };
+
+  btn.disabled = true;
+  btn.textContent = 'SALVANDO...';
+
+  try {
+    const r = await fetch('/api/admin/config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      body: JSON.stringify(payload)
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.erro || 'Erro ao salvar');
+
+    probDados = d.config;
+    document.getElementById('probCaixa').textContent =
+      'R$ ' + Number(d.caixaReais || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+    document.getElementById('probTetoAtivo').textContent =
+      d.tetoAtivo > 0 ? d.tetoAtivo.toFixed(2) + 'x' : 'sem limite';
+
+    renderizarRegras();
+    alert('✅ Configuração salva.\n\nTeto em vigor: ' +
+      (d.tetoAtivo > 0 ? d.tetoAtivo.toFixed(2) + 'x' : 'sem limite'));
+  } catch (e) {
+    erro.textContent = e.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'SALVAR CONFIGURAÇÃO';
   }
 }
 

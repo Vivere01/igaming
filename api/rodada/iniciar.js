@@ -1,6 +1,7 @@
 const { pool, initDB } = require('../../lib/db');
 const { verificarToken } = require('../../lib/auth');
 const { gerarCrashPoint } = require('../../lib/crash');
+const { carregarTeto } = require('../../lib/config');
 
 const BOOSTS_VALIDOS = ['escudo', 'fogo', 'sorte', 'diamante', 'raio'];
 
@@ -34,6 +35,15 @@ module.exports = async (req, res) => {
   // a guarda dentro da própria atualização, então pedidos simultâneos são
   // serializados e o saldo nunca fica negativo. A transação garante que ou
   // as duas coisas acontecem, ou nenhuma (nada de saldo debitado sem rodada).
+  // Teto de multiplicador definido no painel admin (com cache de 10s).
+  // Vem de fora da transação: é leitura de configuração, não de saldo.
+  let teto = 0;
+  try {
+    ({ teto } = await carregarTeto());
+  } catch (e) {
+    console.error('teto:', e.message);   // sem teto a rodada segue normal
+  }
+
   const client = await pool.connect();
   let rodada;
   let saldoAntes;
@@ -59,7 +69,7 @@ module.exports = async (req, res) => {
     saldoAntes = debitado.rows[0].saldo_pts + custoTotal;
     streak = debitado.rows[0].streak || 0;
 
-    const crashPoint = gerarCrashPoint();
+    const crashPoint = gerarCrashPoint(teto);
     const result = await client.query(
       `INSERT INTO rodadas (user_id, valor, boost, boost_custo, crash_point, start_time)
        VALUES ($1, $2, $3, $4, $5, NOW()) RETURNING id, crash_point`,
