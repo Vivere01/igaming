@@ -1,11 +1,13 @@
 const { pool, initDB } = require('../../lib/db');
 const { exigirAdmin } = require('../../lib/admin');
 const { carregarTeto, salvarConfig, normalizar, TETO_MINIMO } = require('../../lib/config');
+const { enviarEventosPendentes } = require('../../lib/tiktok');
 
 // ============================================================
-// UMA função para duas rotas (o plano Hobby permite 12):
+// UMA função para três rotas (o plano Hobby permite 12):
 //   /api/admin/stats   → números do dashboard
 //   /api/admin/config  → leitura/gravação do teto de multiplicador
+//   /api/admin/tiktok  → reenvia eventos de compra pendentes ao TikTok
 // ============================================================
 function ehRotaConfig(req) {
   if (req.query && req.query.rota === 'config') return true;
@@ -13,11 +15,24 @@ function ehRotaConfig(req) {
   return url.indexOf('/api/admin/config') !== -1;
 }
 
+function ehRotaTikTok(req) {
+  if (req.query && req.query.rota === 'tiktok') return true;
+  const url = String(req.url || req.originalUrl || '');
+  return url.indexOf('/api/admin/tiktok') !== -1;
+}
+
 module.exports = async (req, res) => {
   const auth = await exigirAdmin(req);
   if (!auth) return res.status(403).json({ erro: 'Acesso restrito a administradores' });
 
   await initDB();
+
+  if (ehRotaTikTok(req)) {
+    if (req.method !== 'POST') return res.status(405).json({ erro: 'Método não permitido' });
+    const limite = req.body && req.body.limite !== undefined ? req.body.limite : 50;
+    const resultado = await enviarEventosPendentes(limite);
+    return res.json({ ok: true, ...resultado });
+  }
 
   if (ehRotaConfig(req)) {
     if (req.method === 'GET') return lerConfig(req, res);

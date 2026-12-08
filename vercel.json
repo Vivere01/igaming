@@ -19,6 +19,7 @@
     { "src": "/api/pagamento/webhook", "dest": "/api/pagamento/status.js?rota=webhook" },
     { "src": "/api/admin/stats", "dest": "/api/admin/stats.js" },
     { "src": "/api/admin/config", "dest": "/api/admin/stats.js?rota=config" },
+    { "src": "/api/admin/tiktok", "dest": "/api/admin/stats.js?rota=tiktok" },
     { "src": "/api/admin/usuario", "dest": "/api/admin/usuario.js" },
     { "src": "/api/admin/saque", "dest": "/api/saque.js?painel=admin" },
     { "src": "/admin", "dest": "/admin/index.html" },

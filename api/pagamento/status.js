@@ -2,6 +2,7 @@ const Stripe = require('stripe');
 const { pool, initDB } = require('../../lib/db');
 const { verificarToken } = require('../../lib/auth');
 const { carregarTeto } = require('../../lib/config');
+const { registrarCompraTx, enviarEventosPendentes, normalizarAtribuicao } = require('../../lib/tiktok');
 
 // ============================================================
 // UMA função para duas rotas (o plano Hobby permite 12):
@@ -162,7 +163,8 @@ async function creditar(session) {
     await client.query('BEGIN');
 
     const u = await client.query(
-      `SELECT saldo_pts, saldo_bonus, primeiro_deposito_bonus_aplicado
+      `SELECT email, saldo_pts, saldo_bonus, primeiro_deposito_bonus_aplicado,
+              tiktok_ttclid, tiktok_ttp
          FROM usuarios WHERE id = $1 FOR UPDATE`,
       [userId]
     );
@@ -170,6 +172,12 @@ async function creditar(session) {
       await client.query('ROLLBACK');
       return { ...vazio, novoSaldo: 0, novoSaldoBonus: 0 };
     }
+
+    // Atribuição: preferimos a gravada no cadastro; a da sessão da Stripe
+    // (metadata) cobre quem criou a conta antes desta captura existir.
+    const atribSessao = normalizarAtribuicao(session.metadata || {});
+    const ttclidEvento = u.rows[0].tiktok_ttclid || atribSessao.ttclid || null;
+    const ttpEvento = u.rows[0].tiktok_ttp || atribSessao.ttp || null;
 
     const anteriores = await client.query(
       `SELECT COUNT(*)::int AS total FROM depositos
@@ -187,12 +195,20 @@ async function creditar(session) {
 
     if (inserido.rows.length === 0) {
       // Esta sessão já tinha sido creditada (retorno + webhook, por exemplo).
+      // Garante o evento de tracking mesmo se o primeiro crédito foi antes
+      // desta tabela existir (ON CONFLICT mantém 1 evento por sessão).
+      const evId = await registrarCompraTx(client, {
+        userId, sessionId, centavos,
+        ttclid: ttclidEvento, ttp: ttpEvento
+      });
       await client.query('COMMIT');
+      try { await enviarEventosPendentes(5); } catch (e) { console.error('tiktok eventos:', e.message); }
       return {
         ...vazio,
         jaCreditado: true,
         novoSaldo: u.rows[0].saldo_pts,
         novoSaldoBonus: u.rows[0].saldo_bonus || 0,
+        tiktokEventId: evId,
         primeiroDepositoBonusAplicado: !!u.rows[0].primeiro_deposito_bonus_aplicado
       };
     }
@@ -214,9 +230,20 @@ async function creditar(session) {
       [pts, bonusCreditado, primeiroDeposito, userId]
     );
 
+    // Tracking de aquisição: MESMA transação do crédito. Se o processo cair
+    // depois do COMMIT, o registro continua na outbox para reenvio.
+    const tiktokEventId = await registrarCompraTx(client, {
+      userId, sessionId, centavos,
+      ttclid: ttclidEvento, ttp: ttpEvento
+    });
+
     await client.query('COMMIT');
 
+    // Envio imediato quando há token (falha aqui nunca desfaz o depósito).
+    try { await enviarEventosPendentes(5); } catch (e) { console.error('tiktok eventos:', e.message); }
+
     return {
+      tiktokEventId,
       ptsCreditados: pts,
       bonusCreditado,
       primeiroDepositoBonus: primeiroDeposito,

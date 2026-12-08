@@ -73,6 +73,49 @@ function rastrearTikTok(evento, params) {
   } catch (e) { /* analytics nunca pode quebrar o fluxo */ }
 }
 
+const CHAVE_ATRIBUICAO_TIKTOK = 'saque_tiktok_atribuicao';
+
+function lerCookieTikTok(nome) {
+  try {
+    const m = document.cookie.match(new RegExp('(?:^|; )' + nome + '=([^;]*)'));
+    return m ? decodeURIComponent(m[1]) : '';
+  } catch (e) { return ''; }
+}
+
+function lerAtribuicaoTikTok() {
+  try { return JSON.parse(localStorage.getItem(CHAVE_ATRIBUICAO_TIKTOK) || 'null'); }
+  catch (e) { return null; }
+}
+
+// First-touch: guarda ttclid/UTMs da primeira campanha que trouxe o usuário.
+// O servidor usa isso para amarrar o depósito ao clique do anúncio depois.
+function capturarAtribuicaoTikTok() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const cookieTtp = lerCookieTikTok('_ttp');
+    const atual = {
+      ttclid: params.get('ttclid') || lerCookieTikTok('ttclid') || '',
+      ttp: cookieTtp || params.get('ttp') || '',
+      utm_source: params.get('utm_source') || '',
+      utm_medium: params.get('utm_medium') || '',
+      utm_campaign: params.get('utm_campaign') || ''
+    };
+    const salvo = lerAtribuicaoTikTok() || {};
+    const jaTemClique = !!salvo.ttclid;
+    const merged = { ...salvo };
+    for (const [k, v] of Object.entries(atual)) {
+      if (v && (!merged[k] || (!jaTemClique && (k === 'ttclid' || k === 'ttp')))) {
+        merged[k] = v;
+      }
+    }
+    if (Object.keys(merged).some(k => merged[k])) {
+      if (!merged.capturadaEm) merged.capturadaEm = new Date().toISOString();
+      localStorage.setItem(CHAVE_ATRIBUICAO_TIKTOK, JSON.stringify(merged));
+    }
+    return lerAtribuicaoTikTok();
+  } catch (e) { return null; }
+}
+
 // ===== CATÁLOGO DE CARTAS =====
 const CATALOGO = {
   escudo: {
@@ -141,7 +184,10 @@ async function fazerAuth() {
   elBtnAuth.textContent = '...';
   try {
     const endpoint = tabMode === 'login' ? 'auth/login' : 'auth/cadastro';
-    const data = await api(endpoint, 'POST', { email, senha });
+    const data = await api(endpoint, 'POST', {
+      email, senha,
+      atribuicao: tabMode === 'cadastro' ? capturarAtribuicaoTikTok() : undefined
+    });
     token = data.token;
     userEmail = data.usuario.email;
     userId = data.usuario.id;
@@ -1099,7 +1145,10 @@ async function iniciarPagamento() {
   btn.textContent = 'ABRINDO CHECKOUT...';
 
   try {
-    const data = await api('pagamento/criar', 'POST', { valorReais: reais });
+    const data = await api('pagamento/criar', 'POST', {
+      valorReais: reais,
+      atribuicao: capturarAtribuicaoTikTok()
+    });
     // Redireciona pra página segura do Stripe (PIX / Cartão / Boleto)
     window.location.href = data.url;
   } catch (e) {
@@ -1157,6 +1206,9 @@ async function verificarPagamentoRetorno() {
       if (valorCompra > 0 && compraTikTokRastreada !== sessionId) {
         compraTikTokRastreada = sessionId;
         rastrearTikTok('Purchase', {
+          // Mesmo event_id do servidor ("purchase_<session_id>"): o TikTok
+          // deduplica o evento do navegador com o da Events API.
+          event_id: 'purchase_' + sessionId,
           value: valorCompra,
           currency: 'BRL',
           content_name: 'Depósito de pontos',
@@ -1164,7 +1216,7 @@ async function verificarPagamentoRetorno() {
           content_type: 'product',
           description: 'Depósito confirmado',
           contents: [{
-            content_id: 'pontos_' + (data.ptsCreditados || 0),
+            content_id: 'pontos',
             content_type: 'product',
             quantity: 1,
             price: valorCompra
@@ -1344,6 +1396,7 @@ document.addEventListener('keydown', e => {
 });
 
 // ===== INICIALIZA =====
+capturarAtribuicaoTikTok();
 init();
 requestAnimationFrame(loopAnimacao);
 verificarPagamentoRetorno();

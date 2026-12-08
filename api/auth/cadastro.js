@@ -1,6 +1,7 @@
 const { pool, initDB } = require('../../lib/db');
 const { gerarToken } = require('../../lib/auth');
 const { carregarTeto } = require('../../lib/config');
+const { normalizarAtribuicao } = require('../../lib/tiktok');
 const bcrypt = require('bcryptjs');
 
 module.exports = async (req, res) => {
@@ -32,12 +33,21 @@ module.exports = async (req, res) => {
     console.error('config bonus cadastro:', e.message);
   }
 
+  // Atribuição de campanha (TikTok ttclid/ttp + UTMs): first-touch guardado
+  // pelo navegador e enviado no cadastro. É o que amarra o depósito futuro
+  // ao clique do anúncio, mesmo dias depois.
+  const atrib = normalizarAtribuicao(entrada.atribuicao || entrada.tiktok);
+
   const senhaHash = bcrypt.hashSync(senha, 10);
   const result = await pool.query(
-    `INSERT INTO usuarios (email, senha_hash, saldo_pts, saldo_bonus)
-     VALUES ($1, $2, $3, $4)
+    `INSERT INTO usuarios
+       (email, senha_hash, saldo_pts, saldo_bonus,
+        tiktok_ttclid, tiktok_ttp, utm_source, utm_medium, utm_campaign, atribuicao_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $5 <> '' OR $6 <> '' OR $7 <> '' OR $8 <> '' OR $9 <> '' THEN NOW() END)
      RETURNING id, email, saldo_pts, saldo_bonus, primeiro_deposito_bonus_aplicado`,
-    [email, senhaHash, bonusBoasVindas, bonusBoasVindas]
+    [email, senhaHash, bonusBoasVindas, bonusBoasVindas,
+     atrib.ttclid || null, atrib.ttp || null, atrib.utm_source || null,
+     atrib.utm_medium || null, atrib.utm_campaign || null]
   );
 
   const usuario = result.rows[0];

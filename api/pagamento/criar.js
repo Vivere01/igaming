@@ -2,6 +2,7 @@ const Stripe = require('stripe');
 const { pool, initDB } = require('../../lib/db');
 const { verificarToken } = require('../../lib/auth');
 const { carregarTeto } = require('../../lib/config');
+const { normalizarAtribuicao } = require('../../lib/tiktok');
 
 // Conversão: R$ 1,00 = 100 pts
 const PTS_POR_REAL = 100;
@@ -44,11 +45,13 @@ module.exports = async (req, res) => {
   // for o primeiro depósito pago do usuário.
   let bonusPrimeiroDepositoPct = 100;
   let bonusPrimeiroDepositoPts = 0;
+  let ttclidSessao = '';
+  let ttpSessao = '';
   try {
     const [{ config }, historico] = await Promise.all([
       carregarTeto(),
       pool.query(
-        `SELECT primeiro_deposito_bonus_aplicado,
+        `SELECT primeiro_deposito_bonus_aplicado, tiktok_ttclid, tiktok_ttp,
                 (SELECT COUNT(*)::int FROM depositos
                   WHERE user_id = usuarios.id AND status = 'pago') AS total_depositos
            FROM usuarios WHERE id = $1`,
@@ -61,6 +64,22 @@ module.exports = async (req, res) => {
     const u = historico.rows[0];
     if (u && !u.primeiro_deposito_bonus_aplicado && Number(u.total_depositos) === 0) {
       bonusPrimeiroDepositoPts = Math.round(pts * bonusPrimeiroDepositoPct / 100);
+    }
+
+    // Atribuição TikTok: usa a do cadastro; se o navegador trouxer uma nova
+    // (conta criada antes da captura), grava só se o usuário ainda não tiver.
+    const atribReq = normalizarAtribuicao((req.body || {}).atribuicao);
+    ttclidSessao = (u && u.tiktok_ttclid) || atribReq.ttclid || '';
+    ttpSessao = (u && u.tiktok_ttp) || atribReq.ttp || '';
+    if (u && atribReq.ttclid && !u.tiktok_ttclid) {
+      await pool.query(
+        `UPDATE usuarios
+            SET tiktok_ttclid = $2,
+                tiktok_ttp = COALESCE(NULLIF(tiktok_ttp, ''), $3),
+                atribuicao_at = COALESCE(atribuicao_at, NOW())
+          WHERE id = $1 AND COALESCE(tiktok_ttclid, '') = ''`,
+        [auth.userId, atribReq.ttclid, atribReq.ttp || null]
+      ).catch(() => {});
     }
   } catch (e) {
     console.error('estimativa bonus deposito:', e.message);
@@ -89,12 +108,22 @@ module.exports = async (req, res) => {
       // direto na raiz a Stripe rejeita com "unknown parameter".
       payment_intent_data: {
         statement_descriptor: 'SAQUE NO TEMPO',
+        // Atribuição da campanha também viaja no pagamento: dá para cruzar
+        // usuário ↔ clique do anúncio direto no painel da Stripe.
+        ...(ttclidSessao || ttpSessao ? {
+          metadata: {
+            ...(ttclidSessao ? { ttclid: ttclidSessao } : {}),
+            ...(ttpSessao ? { ttp: ttpSessao } : {})
+          }
+        } : {}),
       },
       success_url: `${SITE_URL}/?pagamento=ok&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${SITE_URL}/?pagamento=cancelado`,
       metadata: {
         userId: auth.userId,
         pts: String(pts),
+        ...(ttclidSessao ? { ttclid: ttclidSessao } : {}),
+        ...(ttpSessao ? { ttp: ttpSessao } : {}),
       },
     });
 
