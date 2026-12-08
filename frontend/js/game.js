@@ -60,6 +60,19 @@ let liveInterval = null;
 const TEMPO_BETTING = 5000;
 let faseAtual = 'betting';
 
+// ===== TIKTOK PIXEL (aquisição) =====
+// O script do pixel fica no <head> (index.html) e já dispara o pageview.
+// Aqui só nomeamos os eventos de funil. Se um bloqueador derrubar o pixel,
+// esta função vira no-op e nunca quebra o jogo.
+let compraTikTokRastreada = '';
+function rastrearTikTok(evento, params) {
+  try {
+    if (window.ttq && typeof window.ttq.track === 'function') {
+      window.ttq.track(evento, params || {});
+    }
+  } catch (e) { /* analytics nunca pode quebrar o fluxo */ }
+}
+
 // ===== CATÁLOGO DE CARTAS =====
 const CATALOGO = {
   escudo: {
@@ -137,6 +150,14 @@ async function fazerAuth() {
     minhaStreak = data.usuario.streak || 0;
     atualizarSaldo();
     atualizarStreak();
+    if (tabMode === 'cadastro') {
+      rastrearTikTok('CompleteRegistration', {
+        content_name: 'Saque no Tempo',
+        content_id: 'cadastro',
+        content_type: 'product',
+        description: 'Conta criada com bônus de boas-vindas'
+      });
+    }
     entrarNoJogo();
   } catch (e) {
     elAuthErro.textContent = e.message;
@@ -147,6 +168,12 @@ async function fazerAuth() {
 }
 
 function entrarNoJogo() {
+  rastrearTikTok('ViewContent', {
+    content_name: 'Saque no Tempo',
+    content_id: 'jogo',
+    content_type: 'product',
+    description: 'Entrou no jogo'
+  });
   elAuthScreen.style.display = 'none';
   elGameScreen.style.display = 'flex';
   resizeCanvas();
@@ -1058,6 +1085,16 @@ async function iniciarPagamento() {
     return;
   }
 
+  rastrearTikTok('InitiateCheckout', {
+    value: reais,
+    currency: 'BRL',
+    content_name: 'Depósito de pontos',
+    content_id: 'deposito',
+    content_type: 'product',
+    description: 'Depósito via checkout',
+    contents: [{ content_id: 'pontos', content_type: 'product', quantity: 1, price: reais }]
+  });
+
   btn.disabled = true;
   btn.textContent = 'ABRINDO CHECKOUT...';
 
@@ -1116,6 +1153,24 @@ async function verificarPagamentoRetorno() {
         primeiroDepositoBonusAplicado = !!data.primeiroDepositoBonusAplicado;
       }
       atualizarSaldo();
+      const valorCompra = Number(data.valorReais) || 0;
+      if (valorCompra > 0 && compraTikTokRastreada !== sessionId) {
+        compraTikTokRastreada = sessionId;
+        rastrearTikTok('Purchase', {
+          value: valorCompra,
+          currency: 'BRL',
+          content_name: 'Depósito de pontos',
+          content_id: 'deposito',
+          content_type: 'product',
+          description: 'Depósito confirmado',
+          contents: [{
+            content_id: 'pontos_' + (data.ptsCreditados || 0),
+            content_type: 'product',
+            quantity: 1,
+            price: valorCompra
+          }]
+        });
+      }
       const bonusTxt = data.bonusCreditado > 0
         ? `\n🎁 Bônus do primeiro depósito: +${data.bonusCreditado.toLocaleString('pt-BR')} pts`
         : '';
