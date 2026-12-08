@@ -44,6 +44,7 @@
 
     <div class="header-actions">
       <button class="btn-depositar" onclick="abrirDeposito()">+ Depositar</button>
+      <button class="btn-sacar" onclick="abrirSaque()">↗ Sacar</button>
       <button class="btn-conta" id="btnSom" onclick="alternarSom()" title="Som">🔊</button>
       <button class="btn-conta" onclick="abrirConta()" title="Minha conta">👤</button>
       <button class="btn-sair" onclick="sair()" title="Sair">⎋</button>
@@ -151,6 +152,46 @@
 
     <button class="btn-pay" id="btnPagar" onclick="iniciarPagamento()">PAGAR AGORA</button>
     <button class="btn-close-modal" onclick="fecharDeposito()">Cancelar</button>
+  </div>
+</div>
+
+<!-- Modal saque -->
+<div class="modal" id="modalSaque">
+  <div class="modal-card">
+    <div class="modal-header">Solicitar saque</div>
+
+    <div class="saq-status" id="saqStatus"></div>
+
+    <div class="dep-value-wrap">
+      <label class="dep-label">Valor do saque</label>
+      <div class="dep-input-row">
+        <span class="dep-prefix">R$</span>
+        <input type="text" inputmode="decimal" class="dep-input" id="saqValor" placeholder="100,00">
+      </div>
+      <div class="dep-pts" id="saqPontos">10.000 pts</div>
+      <div class="dep-erro" id="saqErro"></div>
+    </div>
+
+    <div class="saq-quick">
+      <button class="saq-q" data-v="100">R$ 100</button>
+      <button class="saq-q" data-v="500">R$ 500</button>
+      <button class="saq-q" data-v="1000">R$ 1.000</button>
+      <button class="saq-q" data-v="5000">R$ 5.000</button>
+    </div>
+
+    <div class="dep-value-wrap saq-pix-wrap">
+      <label class="dep-label">Chave PIX para receber</label>
+      <input type="text" class="dep-input saq-pix" id="saqPix"
+             placeholder="CPF, e-mail, telefone ou chave aleatória" autocomplete="off">
+    </div>
+
+    <div class="dep-info">
+      Mínimo <b>R$ 100,00</b> · 1 R$ = 100 pts<br>
+      Disponível: <b id="saqDisponivel">—</b>
+    </div>
+
+    <button class="btn-pay" id="btnSolicitar" onclick="solicitarSaque()">SOLICITAR SAQUE</button>
+    <button class="btn-close-modal" onclick="fecharSaque()">Cancelar</button>
   </div>
 </div>
 

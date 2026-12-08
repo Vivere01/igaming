@@ -55,6 +55,13 @@ module.exports = async (req, res) => {
         },
       ],
       mode: 'payment',
+      // Aparece na fatura do cartão e no boleto. Antes usava o padrão
+      // da conta ("A CONTA"), genérico e propenso a contestação.
+      // No Checkout o parâmetro é aninhado em payment_intent_data —
+      // direto na raiz a Stripe rejeita com "unknown parameter".
+      payment_intent_data: {
+        statement_descriptor: 'SAQUE NO TEMPO',
+      },
       success_url: `${SITE_URL}/?pagamento=ok&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${SITE_URL}/?pagamento=cancelado`,
       metadata: {

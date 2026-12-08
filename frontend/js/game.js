@@ -1003,8 +1003,25 @@ async function verificarPagamentoRetorno() {
   }
   if (!sessionId) return;
 
-  try {
-    const data = await api(`pagamento/status?session_id=${encodeURIComponent(sessionId)}`);
+  // PIX e boleto podem levar alguns segundos para confirmar depois do
+  // redirecionamento. Tenta várias vezes antes de desistir — e, se o
+  // jogador fechar a aba, o webhook credita sozinho mais tarde.
+  const MAX_TENTATIVAS = 5;
+
+  for (let t = 1; t <= MAX_TENTATIVAS; t++) {
+    let data;
+
+    try {
+      data = await api(`pagamento/status?session_id=${encodeURIComponent(sessionId)}`);
+    } catch (e) {
+      if (t === MAX_TENTATIVAS) {
+        alert('Erro ao confirmar pagamento: ' + e.message);
+        return;
+      }
+      await dormir(2500);
+      continue;
+    }
+
     if (data.pago) {
       saldo = data.novoSaldo;
       atualizarSaldo();
@@ -1015,12 +1032,123 @@ async function verificarPagamentoRetorno() {
       alert(data.ptsCreditados > 0
         ? `✅ Pagamento confirmado!\n\n+${data.ptsCreditados} pontos creditados.\nSaldo: ${data.novoSaldo.toLocaleString('pt-BR')} pts`
         : '✅ Pagamento já havia sido creditado.');
-    } else {
-      alert('Aguardando confirmação do pagamento. Recarregue em alguns segundos.');
+      return;
+    }
+
+    if (t < MAX_TENTATIVAS) await dormir(2500);
+  }
+
+  alert('⏳ Pagamento ainda em confirmação.\n\nSeus pontos entram automaticamente assim que o pagamento for aprovado — pode fechar esta janela.');
+}
+
+function dormir(ms) {
+  return new Promise(r => setTimeout(r, ms));
+}
+
+// ===== SAQUE (pedido + PIX manual do admin) =====
+// Não há chamada à Stripe aqui: o débito dos pontos acontece no servidor
+// de forma atômica e o admin paga por PIX pelo painel.
+const SAQUE_MIN_REAIS = 100;
+const SAQUE_MAX_REAIS = 10000;
+
+function valorSaqueEmReais() {
+  const bruto = ($('saqValor').value || '').trim().replace(/\s/g, '').replace(/\./g, '').replace(',', '.');
+  return parseFloat(bruto);
+}
+
+function atualizarPtsSaque() {
+  const reais = valorSaqueEmReais();
+  const pts = isFinite(reais) && reais > 0 ? Math.round(reais * 100) : 0;
+  $('saqPontos').innerHTML = `<b>${pts.toLocaleString('pt-BR')} pts</b>`;
+}
+
+function mostrarStatusSaque(msg, ok) {
+  const el = $('saqStatus');
+  el.textContent = msg;
+  el.style.display = 'block';
+  el.className = 'saq-status' + (ok ? ' ok' : '');
+}
+
+async function abrirSaque() {
+  $('modalSaque').style.display = 'flex';
+  $('saqErro').textContent = '';
+  $('saqStatus').style.display = 'none';
+  $('btnSolicitar').disabled = false;
+  $('btnSolicitar').textContent = 'SOLICITAR SAQUE';
+  if (!$('saqValor').value) $('saqValor').value = '100,00';
+  atualizarPtsSaque();
+
+  try {
+    const data = await api('saque');
+    const disp = data.disponivel || 0;
+    $('saqDisponivel').textContent =
+      `${disp.toLocaleString('pt-BR')} pts · R$ ${(disp / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
+
+    if (data.temPendente) {
+      const pend = (data.saques || []).find(s => s.status === 'pendente');
+      const r$ = (pend.valor_centavos / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+      mostrarStatusSaque(`⏳ Saque de R$ ${r$} em análise. Você será pago por PIX após aprovação.`, false);
+      $('btnSolicitar').disabled = true;
+      $('btnSolicitar').textContent = 'SAQUE EM ANÁLISE';
     }
   } catch (e) {
-    alert('Erro ao confirmar pagamento: ' + e.message);
+    $('saqDisponivel').textContent = '—';
+    $('saqErro').textContent = e.message;
   }
+}
+
+function fecharSaque() { $('modalSaque').style.display = 'none'; }
+
+async function solicitarSaque() {
+  const reais = valorSaqueEmReais();
+  const pix = ($('saqPix').value || '').trim();
+  const erro = $('saqErro');
+  const btn = $('btnSolicitar');
+  erro.textContent = '';
+
+  if (!isFinite(reais) || reais <= 0) { erro.textContent = 'Informe um valor válido'; return; }
+  if (reais < SAQUE_MIN_REAIS) { erro.textContent = 'Valor mínimo de R$ 100,00'; return; }
+  if (reais > SAQUE_MAX_REAIS) { erro.textContent = 'Valor máximo de R$ 10.000,00'; return; }
+
+  const pts = Math.round(reais * 100);
+  if (pts % 100 !== 0) { erro.textContent = 'Use valores inteiros em reais (ex.: 150,00)'; return; }
+  if (pix.length < 5) { erro.textContent = 'Informe sua chave PIX'; return; }
+
+  btn.disabled = true;
+  btn.textContent = 'ENVIANDO...';
+
+  try {
+    const data = await api('saque', 'POST', { valorPts: pts, chavePix: pix });
+    saldo = data.saldoNovo;
+    atualizarSaldo();
+    mostrarStatusSaque(
+      `✅ Pedido de R$ ${reais.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} enviado! ` +
+      `Você recebe por PIX após aprovação.`, true
+    );
+    btn.textContent = 'SAQUE EM ANÁLISE';
+    adicionarHistorico(`Saque solicitado R$ ${reais}`, false);
+  } catch (e) {
+    erro.textContent = e.message;
+    btn.disabled = false;
+    btn.textContent = 'SOLICITAR SAQUE';
+  }
+}
+
+// inputs rápidos do saque (classe própria para não misturar com os do depósito)
+document.querySelectorAll('.saq-q').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.saq-q').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    $('saqValor').value = parseFloat(btn.dataset.v).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+    atualizarPtsSaque();
+    $('saqErro').textContent = '';
+  });
+});
+if ($('saqValor')) {
+  $('saqValor').addEventListener('input', () => {
+    document.querySelectorAll('.saq-q').forEach(b => b.classList.remove('active'));
+    atualizarPtsSaque();
+  });
 }
 
 // ===== APRESTA RÁPIDA =====

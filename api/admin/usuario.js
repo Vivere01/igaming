@@ -1,9 +1,9 @@
 const { pool, initDB } = require('../../lib/db');
-const { verificarToken } = require('../../lib/auth');
+const { exigirAdmin } = require('../../lib/admin');
 
 module.exports = async (req, res) => {
-  const auth = verificarToken(req);
-  if (!auth) return res.status(401).json({ erro: 'Não autorizado' });
+  const auth = await exigirAdmin(req);
+  if (!auth) return res.status(403).json({ erro: 'Acesso restrito a administradores' });
 
   await initDB();
 
@@ -12,9 +12,17 @@ module.exports = async (req, res) => {
     const { userId, ajuste } = req.body;
     if (!userId || ajuste === undefined) return res.status(400).json({ erro: 'Parâmetros obrigatórios' });
 
+    const n = Number(ajuste);
+    if (!Number.isInteger(n) || Math.abs(n) > 100000000) {
+      return res.status(400).json({ erro: 'Ajuste inválido (inteiro até 100.000.000)' });
+    }
+
     const result = await pool.query(
-      'UPDATE usuarios SET saldo_pts = saldo_pts + $1 WHERE id = $2 RETURNING id, email, saldo_pts',
-      [ajuste, userId]
+      `UPDATE usuarios
+         SET saldo_pts = GREATEST(0, saldo_pts + $1)
+       WHERE id = $2
+       RETURNING id, email, saldo_pts, saldo_bonus`,
+      [n, userId]
     );
 
     if (result.rows.length === 0) return res.status(404).json({ erro: 'Usuário não encontrado' });

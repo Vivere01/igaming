@@ -124,28 +124,28 @@ button { -webkit-user-select: none; user-select: none; }
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
 .btn-sair { color: #ff4444; border-color: rgba(255,68,68,0.3); }
+.btn-sacar {
+  background: linear-gradient(180deg, #063d28, #04281b); border: 1px solid rgba(0,255,136,0.35);
+  color: #00ff88; padding: 8px 13px; min-height: 36px; border-radius: 20px;
+  font-size: 0.78rem; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
 
-/* ===== AVISO "TOQUE PARA ATIVAR O SOM" ===== */
-#avisoSom {
-  position: fixed;
-  left: 50%; bottom: calc(96px + env(safe-area-inset-bottom, 0px));
-  transform: translateX(-50%) translateY(12px);
-  z-index: 9999;
-  background: #00ff88; color: #000;
-  border: none; border-radius: 999px;
-  padding: 13px 22px;
-  min-height: 48px;
-  font-size: 0.9rem; font-weight: 800;
-  cursor: pointer;
-  box-shadow: 0 6px 24px rgba(0,255,136,0.35);
-  opacity: 0;
-  transition: opacity .3s ease, transform .3s ease;
-  white-space: nowrap;
+/* ===== SAQUE ===== */
+.saq-quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 14px; }
+.saq-q {
+  background: #111; border: 1px solid #333; border-radius: 10px;
+  color: #fff; padding: 9px 4px; font-size: 0.75rem; font-weight: 700;
+  cursor: pointer; min-height: 40px;
 }
-#avisoSom.on { opacity: 1; transform: translateX(-50%) translateY(0); }
-@media (max-width: 380px) {
-  #avisoSom { font-size: 0.82rem; padding: 12px 16px; bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+.saq-q.active { border-color: #00ff88; color: #00ff88; background: rgba(0,255,136,0.08); }
+.saq-pix { width: 100%; }
+.saq-pix-wrap { margin-bottom: 14px; }
+.saq-status {
+  display: none; background: rgba(255,157,0,0.1); border: 1px solid rgba(255,157,0,0.35);
+  border-radius: 12px; padding: 12px; margin-bottom: 14px;
+  color: #ff9d00; font-size: 0.85rem; font-weight: 700; text-align: left;
 }
+.saq-status.ok { background: rgba(0,255,136,0.08); border-color: rgba(0,255,136,0.3); color: #00ff88; }
 
 /* ===== LAYOUT ===== */
 .game-screen {
@@ -499,6 +499,7 @@ canvas { width: 100%; height: 100%; display: block; }
   /* Header compacto em 2 linhas se precisar */
   .app-header { gap: 6px; padding-left: calc(8px + var(--safe-l)); padding-right: calc(8px + var(--safe-r)); }
   .btn-depositar { padding: 7px 10px; font-size: 0.72rem; }
+  .btn-sacar { padding: 7px 10px; font-size: 0.72rem; }
   .streak-badge { padding: 4px 8px; }
   .streak-num { font-size: 0.85rem; }
   .user-status { margin-left: auto; }
@@ -538,6 +539,8 @@ canvas { width: 100%; height: 100%; display: block; }
   .multiplier { font-size: clamp(2.6rem, 15vw, 3.4rem); }
   .chart-wrap { height: 110px; }
   .btn-depositar { padding: 6px 8px; font-size: 0.68rem; }
+  .btn-sacar { padding: 6px 8px; font-size: 0.68rem; }
+  .saq-quick { grid-template-columns: repeat(2, 1fr); }
   .btn-conta, .btn-sair { width: 32px; height: 32px; font-size: 0.9rem; }
   .streak-flame { font-size: 0.85rem; }
   .card-emoji { font-size: 1.05rem; }

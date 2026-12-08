@@ -1,9 +1,9 @@
 const { pool, initDB } = require('../../lib/db');
-const { verificarToken } = require('../../lib/auth');
+const { exigirAdmin } = require('../../lib/admin');
 
 module.exports = async (req, res) => {
-  const auth = verificarToken(req);
-  if (!auth) return res.status(401).json({ erro: 'Não autorizado' });
+  const auth = await exigirAdmin(req);
+  if (!auth) return res.status(403).json({ erro: 'Acesso restrito a administradores' });
 
   await initDB();
 

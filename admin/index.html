@@ -45,6 +45,17 @@
   .badge-win { background: rgba(0,255,136,0.15); color: #00ff88; }
   .badge-loss { background: rgba(255,68,68,0.15); color: #ff4444; }
 
+  .badge-saq {
+    background: rgba(255,157,0,0.18); color: #ff9d00;
+    padding: 1px 7px; border-radius: 10px; font-size: 0.68rem; font-weight: 700;
+    margin-left: 4px;
+  }
+  .saq-help {
+    background: rgba(255,157,0,0.08); border: 1px solid rgba(255,157,0,0.25);
+    border-radius: 10px; padding: 12px 14px; margin-bottom: 16px;
+    font-size: 0.82rem; line-height: 1.5; color: #ccc;
+  }
+
   .rtp-box { background: linear-gradient(135deg, #1a1a1a, #111); border: 1px solid #333; }
   .rtp-valor { font-size: 2rem; font-weight: 900; color: #00ff88; }
 
@@ -78,6 +89,7 @@
       <a class="active" onclick="mudarSecao('dashboard')">📊 Dashboard</a>
       <a onclick="mudarSecao('usuarios')">👥 Usuários</a>
       <a onclick="mudarSecao('apostas')">🎰 Apostas</a>
+      <a onclick="mudarSecao('saques')">💰 Saques <span id="badgeSaques" class="badge-saq">0</span></a>
     </nav>
   </div>
 
@@ -148,6 +160,23 @@
         </table>
       </div>
     </div>
+
+    <!-- Saques -->
+    <div id="secSaques" style="display:none">
+      <div class="card">
+        <div class="section-title">Solicitações de Saque</div>
+        <div class="saq-help">
+          O débito dos pontos já foi feito quando o jogador pediu. Aqui você só
+          <b>paga por PIX</b> e marca como pago — ou rejeita, o que devolve os pontos automaticamente.
+        </div>
+        <table>
+          <thead>
+            <tr><th>Usuário</th><th>Valor</th><th>Chave PIX</th><th>Status</th><th>Pedido</th><th>Ação</th></tr>
+          </thead>
+          <tbody id="tabelaSaques"></tbody>
+        </table>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -185,6 +214,7 @@ function entrarDashboard() {
   document.getElementById('loginScreen').style.display = 'none';
   document.getElementById('dashboard').style.display = 'block';
   carregarStats();
+  carregarSaques(true);   // só para o contador de pendentes no menu
 }
 
 function sair() {
@@ -275,10 +305,100 @@ function mudarSecao(sec) {
   document.getElementById('secDashboard').style.display = sec==='dashboard' ? 'block' : 'none';
   document.getElementById('secUsuarios').style.display = sec==='usuarios' ? 'block' : 'none';
   document.getElementById('secApostas').style.display = sec==='apostas' ? 'block' : 'none';
+  document.getElementById('secSaques').style.display = sec==='saques' ? 'block' : 'none';
+
+  if (sec === 'saques') carregarSaques();
 }
 
-// Auto-refresh a cada 10s
-setInterval(carregarStats, 10000);
+// ===== FILA DE SAQUES =====
+// O débito dos pontos já aconteceu no momento do pedido. Aqui só
+// confirmamos o PIX enviado (pago) ou rejeitamos (devolve os pontos).
+async function carregarSaques(silencioso) {
+  if (!token) return sair();
+
+  try {
+    const r = await fetch('/api/admin/saque', {
+      headers: {'Authorization': 'Bearer ' + token}
+    });
+    if (r.status === 403) {
+      if (!silencioso) alert('Acesso restrito a administradores.');
+      return;
+    }
+    if (!r.ok) throw new Error('Erro ao carregar saques');
+
+    const d = await r.json();
+
+    const badge = document.getElementById('badgeSaques');
+    if (badge) badge.textContent = d.pendentes;
+
+    const tbody = document.getElementById('tabelaSaques');
+    if (!tbody) return;
+
+    if (!d.saques.length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#888;padding:22px">Nenhuma solicitação de saque.</td></tr>';
+      return;
+    }
+
+    const cores = { pendente: '#ff9d00', pago: '#00ff88', rejeitado: '#ff4444' };
+
+    tbody.innerHTML = d.saques.map(s => {
+      const reais = (s.valor_centavos / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+      const pendente = s.status === 'pendente';
+      const quando = new Date(s.created_at).toLocaleString('pt-BR');
+
+      const acao = pendente
+        ? `<button onclick="processarSaque(${s.id}, 'pago')" style="background:#00ff88;border:none;padding:5px 9px;border-radius:6px;cursor:pointer;font-size:0.75rem;font-weight:700">Pago</button>
+           <button onclick="processarSaque(${s.id}, 'rejeitado')" style="background:#ff4444;color:#fff;border:none;padding:5px 9px;border-radius:6px;cursor:pointer;font-size:0.75rem;font-weight:700">Rejeitar</button>`
+        : `<span style="color:#888;font-size:0.74rem">${s.processed_by || '-'}</span>`;
+
+      return `
+        <tr>
+          <td style="font-size:0.8rem">${s.email}</td>
+          <td><b>R$ ${reais}</b><br><span style="color:#888;font-size:0.72rem">${Number(s.valor_pts).toLocaleString('pt-BR')} pts</span></td>
+          <td style="font-size:0.76rem;word-break:break-all">${s.chave_pix || '-'}</td>
+          <td><span style="color:${cores[s.status] || '#888'};font-weight:700;text-transform:capitalize">${s.status}</span></td>
+          <td style="font-size:0.74rem;color:#aaa">${quando}</td>
+          <td>${acao}</td>
+        </tr>`;
+    }).join('');
+  } catch(e) {
+    console.error(e);
+    if (!silencioso) alert(e.message);
+  }
+}
+
+async function processarSaque(id, acao) {
+  const msg = acao === 'pago'
+    ? 'Confirmar que o PIX foi enviado ao jogador?\n\nOs pontos já foram debitados e NÃO serão devolvidos.'
+    : 'Rejeitar este saque?\n\nOs pontos voltam automaticamente para o saldo do jogador.';
+  if (!confirm(msg)) return;
+
+  try {
+    const r = await fetch('/api/admin/saque', {
+      method: 'PUT',
+      headers: {'Content-Type':'application/json', 'Authorization': 'Bearer ' + token},
+      body: JSON.stringify({ id, acao })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.erro || 'Erro ao processar o saque');
+
+    alert(acao === 'pago'
+      ? '✅ Saque marcado como pago.'
+      : `↩️ Saque rejeitado. ${d.estorno ? d.estorno.toLocaleString('pt-BR') + ' pts devolvidos.' : ''}`);
+
+    carregarSaques(true);
+  } catch(e) {
+    alert(e.message);
+  }
+}
+
+// Auto-refresh a cada 10s (a fila de saques só atualiza se estiver aberta,
+// para não disparar alertas em repetição)
+setInterval(() => {
+  carregarStats();
+  const saquesAbertos = document.getElementById('secSaques');
+  if (saquesAbertos && saquesAbertos.style.display !== 'none') carregarSaques(true);
+}, 10000);
 
 // Init
 if (token) entrarDashboard();

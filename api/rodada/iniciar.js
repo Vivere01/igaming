@@ -13,7 +13,10 @@ module.exports = async (req, res) => {
   await initDB();
   const { valor, boost } = req.body;
 
-  if (!valor || valor <= 0) return res.status(400).json({ erro: 'Valor inválido' });
+  const aposta = Number(valor);
+  if (!Number.isInteger(aposta) || aposta <= 0 || aposta > 10000000) {
+    return res.status(400).json({ erro: 'Valor inválido' });
+  }
 
   // Valida boost
   let boostEscolhido = null;
@@ -23,45 +26,65 @@ module.exports = async (req, res) => {
   }
 
   // Custo da carta: 10% da aposta (mín 10 pts)
-  const boostCusto = boostEscolhido ? Math.max(10, Math.floor(valor * 0.1)) : 0;
-  const custoTotal = valor + boostCusto;
+  const boostCusto = boostEscolhido ? Math.max(10, Math.floor(aposta * 0.1)) : 0;
+  const custoTotal = aposta + boostCusto;
 
-  // Verificar saldo
-  const userResult = await pool.query('SELECT saldo_pts, streak FROM usuarios WHERE id = $1', [auth.userId]);
-  if (userResult.rows.length === 0) return res.status(404).json({ erro: 'Usuário não encontrado' });
+  // ===== DÉBITO + RODADA EM UMA TRANSAÇÃO =====
+  // O UPDATE é condicional (`AND saldo_pts >= custoTotal`): o Postgres avalia
+  // a guarda dentro da própria atualização, então pedidos simultâneos são
+  // serializados e o saldo nunca fica negativo. A transação garante que ou
+  // as duas coisas acontecem, ou nenhuma (nada de saldo debitado sem rodada).
+  const client = await pool.connect();
+  let rodada;
+  let saldoAntes;
+  let streak;
 
-  const saldo = userResult.rows[0].saldo_pts;
-  const streak = userResult.rows[0].streak || 0;
+  try {
+    await client.query('BEGIN');
 
-  if (saldo < custoTotal) {
-    return res.status(400).json({ erro: `Saldo insuficiente (precisa de ${custoTotal} pts com o boost)` });
+    const debitado = await client.query(
+      `UPDATE usuarios
+          SET saldo_pts   = saldo_pts - $1,
+              saldo_bonus = GREATEST(0, saldo_bonus - $1)
+        WHERE id = $2 AND saldo_pts >= $1
+        RETURNING saldo_pts, saldo_bonus, streak`,
+      [custoTotal, auth.userId]
+    );
+
+    if (debitado.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ erro: 'Saldo insuficiente' });
+    }
+
+    saldoAntes = debitado.rows[0].saldo_pts + custoTotal;
+    streak = debitado.rows[0].streak || 0;
+
+    const crashPoint = gerarCrashPoint();
+    const result = await client.query(
+      `INSERT INTO rodadas (user_id, valor, boost, boost_custo, crash_point, start_time)
+       VALUES ($1, $2, $3, $4, $5, NOW()) RETURNING id, crash_point`,
+      [auth.userId, aposta, boostEscolhido, boostCusto, crashPoint]
+    );
+    rodada = result.rows[0];
+
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('iniciar rodada:', e.message);
+    return res.status(500).json({ erro: 'Não foi possível iniciar a rodada' });
+  } finally {
+    client.release();
   }
-
-  // Debitar aposta + custo do boost (de forma atômica)
-  await pool.query(
-    'UPDATE usuarios SET saldo_pts = saldo_pts - $1 WHERE id = $2',
-    [custoTotal, auth.userId]
-  );
-
-  // Criar rodada
-  const crashPoint = gerarCrashPoint();
-  const result = await pool.query(
-    `INSERT INTO rodadas (user_id, valor, boost, boost_custo, crash_point, start_time)
-     VALUES ($1, $2, $3, $4, $5, NOW()) RETURNING id, crash_point`,
-    [auth.userId, valor, boostEscolhido, boostCusto, crashPoint]
-  );
-
-  const rodada = result.rows[0];
 
   res.json({
     rodadaId: rodada.id,
     // NUMERIC do Postgres volta como string — força número p/ animação do cliente
     crashPoint: parseFloat(rodada.crash_point),
-    valorDebitado: valor,
+    valorDebitado: aposta,
     boost: boostEscolhido,
     boostCusto,
     custoTotal,
     streak,
-    novoSaldo: saldo - custoTotal
+    novoSaldo: saldoAntes - custoTotal
   });
 };
