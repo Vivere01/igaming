@@ -113,6 +113,86 @@
   }
   .btn-salvar:disabled { opacity: .6; cursor: wait; }
 
+  /* Usuários */
+  .usu-barra { display: flex; gap: 10px; margin-bottom: 14px; }
+  .usu-barra input {
+    flex: 1; background: #0d0d0d; border: 1px solid #333; border-radius: 9px;
+    color: #fff; padding: 11px 13px; font-size: 0.88rem; min-width: 0;
+  }
+  .usu-barra input:focus { outline: none; border-color: #00ff88; }
+  .btn-novo {
+    background: #00ff88; color: #000; border: none; border-radius: 9px;
+    padding: 0 16px; font-size: 0.82rem; font-weight: 800; cursor: pointer; white-space: nowrap;
+  }
+  .btn-novo:hover { filter: brightness(1.1); }
+  .usu-resumo { font-size: 0.76rem; color: #888; margin-bottom: 12px; }
+
+  .badge-admin {
+    background: rgba(0,255,136,0.15); color: #00ff88;
+    padding: 1px 7px; border-radius: 10px; font-size: 0.68rem; font-weight: 700; margin-left: 6px;
+  }
+  .btn-gerir {
+    background: #161616; border: 1px solid #333; color: #00ff88;
+    padding: 5px 11px; border-radius: 6px; cursor: pointer; font-size: 0.75rem; font-weight: 700;
+  }
+  .btn-gerir:hover { border-color: #00ff88; }
+
+  /* Modal de usuário */
+  .modal-fundo {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.82);
+    display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 16px;
+  }
+  .modal-caixa {
+    background: #111; border: 1px solid #2a2a2a; border-radius: 14px;
+    width: 100%; max-width: 440px; max-height: 92vh; overflow-y: auto; padding: 20px;
+  }
+  .modal-topo { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .modal-topo h3 { font-size: 1rem; margin: 0; color: #fff; }
+  .modal-x {
+    background: #1c1c1c; border: 1px solid #333; color: #aaa; border-radius: 8px;
+    width: 32px; height: 32px; cursor: pointer; font-size: 0.9rem;
+  }
+  .modal-x:hover { color: #fff; border-color: #555; }
+
+  .mu-campo { margin-bottom: 12px; }
+  .mu-campo > label { display: block; font-size: 0.76rem; font-weight: 700; color: #999; margin-bottom: 5px; }
+  .mu-campo input {
+    width: 100%; background: #0d0d0d; border: 1px solid #333; border-radius: 9px;
+    color: #fff; padding: 11px 12px; font-size: 0.92rem; font-weight: 600; box-sizing: border-box;
+  }
+  .mu-campo input:focus { outline: none; border-color: #00ff88; }
+  .mu-duas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  .mu-atalhos { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 14px; }
+  .mu-atalhos button {
+    background: #161616; border: 1px solid #333; color: #ccc; border-radius: 7px;
+    padding: 6px 9px; font-size: 0.72rem; font-weight: 700; cursor: pointer;
+  }
+  .mu-atalhos button:hover { border-color: #00ff88; color: #00ff88; }
+
+  .mu-check {
+    display: flex; align-items: center; gap: 10px; background: #0d0d0d; border: 1px solid #333;
+    border-radius: 9px; padding: 12px; cursor: pointer; font-size: 0.85rem; font-weight: 700; color: #ddd;
+  }
+  .mu-check input { width: 19px; height: 19px; accent-color: #00ff88; cursor: pointer; }
+
+  .mu-info { font-size: 0.74rem; color: #777; margin-top: 10px; line-height: 1.5; min-height: 1em; }
+  .mu-erro { color: #ff4444; font-size: 0.78rem; font-weight: 700; margin-top: 8px; min-height: 1em; }
+
+  .mu-acoes { display: flex; gap: 9px; margin-top: 16px; }
+  .mu-salvar {
+    flex: 1; background: #00ff88; color: #000; border: none; border-radius: 9px;
+    padding: 13px; font-size: 0.85rem; font-weight: 800; cursor: pointer;
+  }
+  .mu-salvar:disabled { opacity: .6; cursor: wait; }
+  .mu-excluir {
+    background: rgba(255,68,68,0.12); border: 1px solid rgba(255,68,68,0.5); color: #ff4444;
+    border-radius: 9px; padding: 13px 18px; font-size: 0.85rem; font-weight: 800; cursor: pointer;
+  }
+  .mu-excluir:hover { background: rgba(255,68,68,0.24); }
+  .mu-excluir:disabled { opacity: .6; cursor: wait; }
+  .mu-oculto { display: none !important; }
+
   .rtp-box { background: linear-gradient(135deg, #1a1a1a, #111); border: 1px solid #333; }
   .rtp-valor { font-size: 2rem; font-weight: 900; color: #00ff88; }
 
@@ -197,11 +277,22 @@
     <div id="secUsuarios" style="display:none">
       <div class="card">
         <div class="section-title">Usuários Cadastrados</div>
+
+        <div class="usu-barra">
+          <input type="text" id="usuBusca" placeholder="🔍 Buscar por e-mail..."
+                 oninput="agendarBusca()">
+          <button class="btn-novo" onclick="abrirModalNovo()">＋ Novo usuário</button>
+        </div>
+
+        <div class="usu-resumo" id="usuResumo"></div>
+
         <table>
           <thead>
-            <tr><th>Email</th><th>Saldo</th><th>Cadastro</th><th>Ação</th></tr>
+            <tr><th>Email</th><th>Saldo</th><th>Bônus</th><th>Cadastro</th><th>Ação</th></tr>
           </thead>
-          <tbody id="tabelaUsuarios"></tbody>
+          <tbody id="tabelaUsuarios">
+            <tr><td colspan="5" style="text-align:center;color:#888;padding:22px">Carregando...</td></tr>
+          </tbody>
         </table>
       </div>
     </div>
@@ -294,6 +385,58 @@
   </div>
 </div>
 
+<!-- ===== MODAL DE USUÁRIO (criar / editar / excluir) ===== -->
+<div class="modal-fundo" id="modalUsuario" onclick="if(event.target===this)fecharModalUsuario()">
+  <div class="modal-caixa">
+    <div class="modal-topo">
+      <h3 id="muTitulo">Gerir usuário</h3>
+      <button class="modal-x" onclick="fecharModalUsuario()">✕</button>
+    </div>
+
+    <div class="mu-campo">
+      <label>E-mail</label>
+      <input type="email" id="muEmail" placeholder="jogador@email.com">
+    </div>
+
+    <div class="mu-duas">
+      <div class="mu-campo">
+        <label>Saldo (pts)</label>
+        <input type="number" id="muSaldo" min="0" step="1">
+      </div>
+      <div class="mu-campo">
+        <label>Bônus (pts)</label>
+        <input type="number" id="muBonus" min="0" step="1">
+      </div>
+    </div>
+
+    <div class="mu-atalhos">
+      <button onclick="muSoma('muSaldo',1000)">+1.000</button>
+      <button onclick="muSoma('muSaldo',-1000)">−1.000</button>
+      <button onclick="muSoma('muSaldo',10000)">+10.000</button>
+      <button onclick="muSoma('muBonus',1000)">+1.000 bônus</button>
+      <button onclick="muZerar()">Zerar saldo</button>
+    </div>
+
+    <div class="mu-campo" id="muSenhaCampo">
+      <label id="muSenhaRot">Senha</label>
+      <input type="text" id="muSenha" placeholder="mínimo 6 caracteres" autocomplete="off">
+    </div>
+
+    <label class="mu-check">
+      <input type="checkbox" id="muAdmin">
+      <span>Permissão de administrador</span>
+    </label>
+
+    <div class="mu-info" id="muInfo"></div>
+    <div class="mu-erro" id="muErro"></div>
+
+    <div class="mu-acoes">
+      <button class="mu-salvar" id="muBtnSalvar" onclick="salvarUsuario()">SALVAR</button>
+      <button class="mu-excluir" id="muBtnExcluir" onclick="excluirUsuario()">EXCLUIR</button>
+    </div>
+  </div>
+</div>
+
 <script>
 let token = localStorage.getItem('admin_token') || null;
 let statsData = null;
@@ -380,34 +523,243 @@ function renderDashboard() {
   const tbody2 = document.getElementById('tabelaApostasFull');
   tbody2.innerHTML = tbody.innerHTML;
 
-  // Tabela usuários
-  const tbody3 = document.getElementById('tabelaUsuarios');
-  tbody3.innerHTML = d.usuarios.map(u => `
-    <tr>
-      <td>${u.email}</td>
-      <td>${u.saldo_pts.toLocaleString('pt-BR')} pts</td>
-      <td>${new Date(u.created_at).toLocaleString('pt-BR')}</td>
-      <td>
-        <button onclick="ajustarSaldo('${u.id}', 1000)" style="background:#00ff88;border:none;padding:4px 8px;border-radius:6px;cursor:pointer;font-size:0.75rem">+1000</button>
-        <button onclick="ajustarSaldo('${u.id}', -1000)" style="background:#ff4444;border:none;padding:4px 8px;border-radius:6px;cursor:pointer;font-size:0.75rem;color:#fff">-1000</button>
-      </td>
-    </tr>
-  `).join('');
+  // A tabela de usuários é carregada por carregarUsuarios()
 }
 
-async function ajustarSaldo(userId, ajuste) {
-  if (!confirm(`Ajustar saldo em ${ajuste > 0 ? '+' : ''}${ajuste} pts?`)) return;
+// ===== CRUD DE USUÁRIOS =====
+let usuariosCache = [];
+let usuarioEditando = null;   // id = editando, null = criando novo
+
+async function carregarUsuarios(silencioso) {
+  if (!token) return sair();
+
+  const busca = (document.getElementById('usuBusca')?.value || '').trim();
+
+  try {
+    const r = await fetch('/api/admin/usuario?q=' + encodeURIComponent(busca), {
+      headers: {'Authorization': 'Bearer ' + token}
+    });
+    if (r.status === 403) {
+      if (!silencioso) alert('Acesso restrito a administradores.');
+      return;
+    }
+    if (!r.ok) throw new Error('Erro ao carregar usuários');
+
+    const d = await r.json();
+    usuariosCache = d.usuarios || [];
+    renderizarUsuarios();
+  } catch(e) {
+    console.error(e);
+    if (!silencioso) alert(e.message);
+  }
+}
+
+function renderizarUsuarios() {
+  const tbody = document.getElementById('tabelaUsuarios');
+  const resumo = document.getElementById('usuResumo');
+  if (!tbody) return;
+
+  const totalSaldo = usuariosCache.reduce((s, u) => s + Number(u.saldo_pts || 0), 0);
+  const totalBonus = usuariosCache.reduce((s, u) => s + Number(u.saldo_bonus || 0), 0);
+
+  if (resumo) {
+    resumo.textContent = usuariosCache.length
+      ? `${usuariosCache.length} conta(s) · saldo somado ${totalSaldo.toLocaleString('pt-BR')} pts · bônus ${totalBonus.toLocaleString('pt-BR')} pts`
+      : '';
+  }
+
+  if (!usuariosCache.length) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#888;padding:22px">Nenhum usuário encontrado.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = usuariosCache.map(u => {
+    const bonus = Number(u.saldo_bonus || 0);
+    const ehAdmin = u.is_admin ? '<span class="badge-admin">ADMIN</span>' : '';
+
+    return `
+      <tr>
+        <td style="word-break:break-all">${u.email}${ehAdmin}</td>
+        <td><b>${Number(u.saldo_pts).toLocaleString('pt-BR')}</b> pts</td>
+        <td style="color:#888">${bonus.toLocaleString('pt-BR')} pts</td>
+        <td style="font-size:0.78rem;color:#aaa">${new Date(u.created_at).toLocaleString('pt-BR')}</td>
+        <td>
+          <button class="btn-gerir" onclick="abrirModalUsuario('${u.id}')">⚙ Gerir</button>
+        </td>
+      </tr>`;
+  }).join('');
+}
+
+let timerBusca = null;
+function agendarBusca() {
+  clearTimeout(timerBusca);
+  timerBusca = setTimeout(() => carregarUsuarios(true), 350);
+}
+
+// ---------- MODAL ----------
+function preencherModal(u) {
+  document.getElementById('muEmail').value = u.email || '';
+  document.getElementById('muSaldo').value = Number(u.saldo_pts || 0);
+  document.getElementById('muBonus').value = Number(u.saldo_bonus || 0);
+  document.getElementById('muAdmin').checked = !!u.is_admin;
+  document.getElementById('muSenha').value = '';
+  document.getElementById('muErro').textContent = '';
+}
+
+function abrirModalNovo() {
+  usuarioEditando = null;
+  document.getElementById('muTitulo').textContent = 'Novo usuário';
+  document.getElementById('muSenhaCampo').classList.remove('mu-oculto');
+  document.getElementById('muSenhaRot').textContent = 'Senha (obrigatória)';
+  document.getElementById('muBtnExcluir').classList.add('mu-oculto');
+  document.getElementById('muInfo').textContent = 'Conta criada com o saldo inicial indicado.';
+  document.getElementById('muEmail').disabled = false;
+  preencherModal({ email: '', saldo_pts: 1000, saldo_bonus: 1000, is_admin: false });
+  document.getElementById('modalUsuario').style.display = 'flex';
+}
+
+async function abrirModalUsuario(id) {
+  try {
+    const r = await fetch('/api/admin/usuario?id=' + encodeURIComponent(id), {
+      headers: {'Authorization': 'Bearer ' + token}
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.erro || 'Usuário não encontrado');
+
+    usuarioEditando = id;
+    document.getElementById('muTitulo').textContent = 'Gerir usuário';
+    document.getElementById('muSenhaCampo').classList.remove('mu-oculto');
+    document.getElementById('muSenhaRot').textContent = 'Nova senha (deixe em branco para manter)';
+    document.getElementById('muBtnExcluir').classList.remove('mu-oculto');
+    document.getElementById('muEmail').disabled = true;
+
+    const info = [];
+    if (d.rodadas !== undefined) info.push(`${d.rodadas} rodada(s)`);
+    if (d.depositado_centavos !== undefined) {
+      info.push(`depositou R$ ${(Number(d.depositado_centavos) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+    }
+    info.push(`criado em ${new Date(d.created_at).toLocaleString('pt-BR')}`);
+    document.getElementById('muInfo').textContent = info.join(' · ');
+
+    preencherModal(d);
+    document.getElementById('modalUsuario').style.display = 'flex';
+  } catch(e) {
+    alert(e.message);
+  }
+}
+
+function fecharModalUsuario() {
+  document.getElementById('modalUsuario').style.display = 'none';
+  usuarioEditando = null;
+}
+
+function muSoma(campo, delta) {
+  const el = document.getElementById(campo);
+  el.value = Math.max(0, (parseInt(el.value, 10) || 0) + delta);
+}
+
+function muZerar() {
+  if (!confirm('Zerar o saldo deste usuário?')) return;
+  document.getElementById('muSaldo').value = 0;
+}
+
+async function salvarUsuario() {
+  const btn = document.getElementById('muBtnSalvar');
+  const erro = document.getElementById('muErro');
+  erro.textContent = '';
+
+  const email = document.getElementById('muEmail').value.trim().toLowerCase();
+  const saldo = parseInt(document.getElementById('muSaldo').value, 10);
+  const bonus = parseInt(document.getElementById('muBonus').value, 10);
+  const senha = document.getElementById('muSenha').value;
+  const isAdmin = document.getElementById('muAdmin').checked;
+
+  if (isNaN(saldo) || saldo < 0) { erro.textContent = 'Saldo inválido.'; return; }
+  if (isNaN(bonus) || bonus < 0) { erro.textContent = 'Bônus inválido.'; return; }
+
+  let payload;
+
+  if (usuarioEditando) {
+    payload = { userId: usuarioEditando, saldo, saldoBonus: bonus, isAdmin };
+    if (senha) {
+      if (senha.length < 6) { erro.textContent = 'A senha precisa de pelo menos 6 caracteres.'; return; }
+      payload.senha = senha;
+    }
+  } else {
+    if (!email) { erro.textContent = 'Informe o e-mail.'; return; }
+    if (!senha) { erro.textContent = 'Defina uma senha (mínimo 6 caracteres).'; return; }
+    if (senha.length < 6) { erro.textContent = 'A senha precisa de pelo menos 6 caracteres.'; return; }
+    payload = { email, senha, saldo, saldoBonus: bonus, isAdmin };
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'SALVANDO...';
 
   try {
     const r = await fetch('/api/admin/usuario', {
-      method: 'PUT',
+      method: usuarioEditando ? 'PUT' : 'POST',
       headers: {'Content-Type':'application/json', 'Authorization': 'Bearer ' + token},
-      body: JSON.stringify({ userId, ajuste })
+      body: JSON.stringify(payload)
     });
-    if (!r.ok) throw new Error('Erro ao ajustar');
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.erro || 'Erro ao salvar');
+
+    fecharModalUsuario();
+    carregarUsuarios(true);
     carregarStats();
+    alert('✅ Salvo com sucesso.');
   } catch(e) {
-    alert(e.message);
+    erro.textContent = e.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'SALVAR';
+  }
+}
+
+async function excluirUsuario() {
+  const u = usuariosCache.find(x => x.id === usuarioEditando);
+  const email = u ? u.email : 'este usuário';
+
+  const ok = confirm(
+    `EXCLUIR ${email}?\n\n` +
+    'Isso apaga em definitivo:\n' +
+    '  • todas as apostas\n' +
+    '  • todos os depósitos\n' +
+    '  • todos os pedidos de saque\n' +
+    '  • o próprio saldo\n\n' +
+    'As estatísticas do painel deixam de contar esse histórico. Não dá pra desfazer.'
+  );
+  if (!ok) return;
+
+  // Segunda confirmação: digitar o e-mail (evita clique acidental)
+  const digitado = prompt(`Para confirmar, digite exatamente:\n${email}`);
+  if (digitado === null) return;
+  if (digitado.trim().toLowerCase() !== email.toLowerCase()) {
+    alert('E-mail não confere. Exclusão cancelada.');
+    return;
+  }
+
+  const btn = document.getElementById('muBtnExcluir');
+  const erro = document.getElementById('muErro');
+  erro.textContent = '';
+  btn.disabled = true;
+
+  try {
+    const r = await fetch('/api/admin/usuario?userId=' + encodeURIComponent(usuarioEditando), {
+      method: 'DELETE',
+      headers: {'Authorization': 'Bearer ' + token}
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.erro || 'Erro ao excluir');
+
+    fecharModalUsuario();
+    carregarUsuarios(true);
+    carregarStats();
+    alert(`🗑️ Conta excluída.\n\nApagado: ${d.apagado?.rodadas || 0} rodada(s), ${d.apagado?.depositos || 0} depósito(s), ${d.apagado?.saques || 0} saque(s).`);
+  } catch(e) {
+    erro.textContent = e.message;
+  } finally {
+    btn.disabled = false;
   }
 }
 
@@ -422,6 +774,7 @@ function mudarSecao(sec) {
   document.getElementById('secSaques').style.display = sec==='saques' ? 'block' : 'none';
   document.getElementById('secProbabilidades').style.display = sec==='probabilidades' ? 'block' : 'none';
 
+  if (sec === 'usuarios') carregarUsuarios();
   if (sec === 'saques') carregarSaques();
   if (sec === 'probabilidades') carregarProbabilidades();
 }
@@ -642,12 +995,20 @@ async function salvarProbabilidades() {
   }
 }
 
-// Auto-refresh a cada 10s (a fila de saques só atualiza se estiver aberta,
-// para não disparar alertas em repetição)
+// Auto-refresh a cada 10s (seções abertas atualizam em silêncio, sem alertas;
+// o modal de usuário fica parado para não sobrescrever o que você está editando)
 setInterval(() => {
+  if (document.getElementById('modalUsuario').style.display === 'flex') return;
+
   carregarStats();
-  const saquesAbertos = document.getElementById('secSaques');
-  if (saquesAbertos && saquesAbertos.style.display !== 'none') carregarSaques(true);
+
+  const aberta = (id) => {
+    const el = document.getElementById(id);
+    return el && el.style.display !== 'none';
+  };
+
+  if (aberta('secSaques')) carregarSaques(true);
+  if (aberta('secUsuarios')) carregarUsuarios(true);
 }, 10000);
 
 // Init
