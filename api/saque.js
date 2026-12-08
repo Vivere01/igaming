@@ -142,7 +142,7 @@ async function criarSaque(req, res) {
   if (valorPts % PTS_POR_REAL !== 0) {
     return res.status(400).json({ erro: 'O valor deve ser múltiplo de 100 pts (equivalente a R$ 1,00)' });
   }
-  if (chavePix.length < 5 || chavePix.length > 255) {
+  if (chavePix.length < 5 || chavePix.length > 255 || /[<>"'`\u0000-\u001f\u007f]/.test(chavePix)) {
     return res.status(400).json({ erro: 'Informe uma chave PIX válida' });
   }
 
@@ -154,7 +154,7 @@ async function criarSaque(req, res) {
     // ===== DÉBITO ATÔMICO =====
     // Só é possível sacar o que foi DEPOSITADO:
     //   sacável = saldo_pts - saldo_bonus
-    // O bônus de cadastro (1.000 pts) nunca vira dinheiro. Note que aqui o
+    // O bônus de cadastro/primeiro depósito nunca vira dinheiro direto. Note que aqui o
     // saldo_bonus NÃO é reduzido — ele continua bloqueado até ser consumido
     // pelas apostas, e os ganhos obtidos com ele sim ficam sacáveis.
     const upd = await client.query(

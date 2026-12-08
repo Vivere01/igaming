@@ -26,7 +26,9 @@ module.exports = async (req, res) => {
   res.json({
     rodadaId: rodada.id,
     multiplicador: mult,
-    crashPoint,
+    // O crash point só é revelado DEPOIS que a rodada acabou. Antes disso,
+    // expô-lo permitiria sacar um tick antes dele em qualquer rodada.
+    crashPoint: crashed ? crashPoint : null,
     crashed,
     resultado: rodada.resultado,
     pagamento: rodada.pagamento

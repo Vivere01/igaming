@@ -10,6 +10,36 @@
 
 <!-- Tela de Login/Cadastro -->
 <div class="auth-screen" id="authScreen">
+ <div class="auth-wrap">
+
+  <!-- ===== PRÉVIA ANIMADA DO JOGO (stinger) ===== -->
+  <div class="preview" aria-hidden="true">
+    <div class="pv-topo">
+      <span class="pv-tag">PRÉVIA</span>
+      <span class="pv-demo">demonstração</span>
+    </div>
+
+    <div class="pv-multi" id="pvMulti">1.00x</div>
+    <div class="pv-sub" id="pvSub">Aguardando apostas…</div>
+
+    <div class="pv-canvas">
+      <canvas id="pvCanvas"></canvas>
+
+      <div class="pv-chip" id="pvChip">Aposta <b>R$ 1.000</b></div>
+
+      <button class="pv-btn" id="pvBtn" tabindex="-1">SACAR AGORA</button>
+
+      <div class="pv-saque" id="pvSaque">
+        <div class="pv-saque-rot">SAQUE REALIZADO</div>
+        <div class="pv-saque-val" id="pvSaqueVal">R$ 0</div>
+        <div class="pv-saque-mult">em <b>10.00x</b></div>
+      </div>
+    </div>
+
+    <div class="pv-rodape">Prévia ilustrativa de uma rodada · valores de demonstração</div>
+  </div>
+
+  <!-- ===== FORMULÁRIO ===== -->
   <div class="auth-card">
     <div class="auth-logo">SAQUE<br>NO TEMPO</div>
     <div class="auth-tabs">
@@ -20,7 +50,10 @@
     <input type="password" id="authSenha" placeholder="Senha" class="auth-input">
     <button class="btn-auth" id="btnAuth" onclick="fazerAuth()">ENTRAR</button>
     <div class="auth-erro" id="authErro"></div>
+    <div class="auth-cta">🎁 <b>2.000 pts grátis (R$ 20,00)</b> para jogar ao criar sua conta</div>
   </div>
+
+ </div>
 </div>
 
 <!-- Tela do Jogo -->
@@ -147,7 +180,7 @@
 
     <div class="dep-info">
       Mínimo <b>R$ 20,00</b> · Máximo <b>R$ 10.000,00</b><br>
-      1 R$ = 100 pts
+      1 R$ = 100 pts<span id="depBonusInfo"><br>🎁 <b>1º depósito:</b> +100% de bônus</span>
     </div>
 
     <button class="btn-pay" id="btnPagar" onclick="iniciarPagamento()">PAGAR AGORA</button>
@@ -203,6 +236,8 @@
       <div class="conta-avatar">👤</div>
       <div class="conta-email" id="contaEmail">-</div>
       <div class="conta-saldo">Saldo: <span id="contaSaldo">0</span> pts</div>
+      <div class="conta-bonus">🎁 Bônus: <span id="contaBonus">0</span> pts</div>
+      <div class="conta-sacavel">Sacável: <span id="contaSacavel">0</span> pts</div>
       <div class="conta-streak">Sequência: <span id="contaStreak">0</span> 🔥</div>
       <div class="conta-id" id="contaId">-</div>
     </div>
@@ -226,5 +261,6 @@
 
 <script src="js/audio.js"></script>
 <script src="js/game.js"></script>
+<script src="js/preview.js"></script>
 </body>
 </html>

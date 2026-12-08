@@ -4,6 +4,10 @@
 
 let token = localStorage.getItem('token') || null;
 let saldo = 0;
+let saldoBonus = 0;
+let temDeposito = false;
+let primeiroDepositoBonusAplicado = false;
+let bonusPrimeiroDepositoPct = 100;
 let aposta = 50;
 let rodadaAtiva = false;
 let rodadaId = null;
@@ -42,6 +46,10 @@ const elStreakBadge = $('streakBadge');
 const elStreakNum = $('streakNum');
 const elStreakFill = $('streakFill');
 const ctx = elCanvas.getContext('2d');
+
+let vooInicioMs = 0;
+let ultimoPollStatus = 0;
+let pollCrashEmAndamento = false;
 
 let pontosGrafico = [1.00];
 let maxYRef = 1.00;
@@ -125,7 +133,7 @@ async function fazerAuth() {
     userEmail = data.usuario.email;
     userId = data.usuario.id;
     localStorage.setItem('token', token);
-    saldo = data.usuario.saldoPts;
+    aplicarSaldos(data.usuario);
     minhaStreak = data.usuario.streak || 0;
     atualizarSaldo();
     atualizarStreak();
@@ -164,7 +172,7 @@ async function init() {
   if (token) {
     try {
       const data = await api('saldo');
-      saldo = data.saldoPts;
+      aplicarSaldos(data);
       userEmail = data.email || '';
       userId = data.id || '';
       minhaStreak = data.streak || 0;
@@ -197,6 +205,8 @@ function atualizarStreak() {
 function abrirConta() {
   $('contaEmail').textContent = userEmail || 'usuário';
   $('contaSaldo').textContent = saldo.toLocaleString('pt-BR');
+  $('contaBonus').textContent = saldoBonus.toLocaleString('pt-BR');
+  $('contaSacavel').textContent = Math.max(0, saldo - saldoBonus).toLocaleString('pt-BR');
   $('contaStreak').textContent = minhaStreak;
   $('contaId').textContent = userId || '-';
   $('modalConta').style.display = 'flex';
@@ -399,9 +409,9 @@ async function iniciarFaseFlight() {
 
       const data = await api('rodada/iniciar', 'POST', payload);
       rodadaId = data.rodadaId;
-      // Pode vir como string (NUMERIC do Postgres) — força número
-      crashPoint = Number(data.crashPoint) || 0;
-      saldo = data.novoSaldo;
+      // O crash point NÃO vem mais na resposta (segredo do servidor).
+      crashPoint = 0;
+      aplicarSaldos(data);
       minhaStreak = data.streak || minhaStreak;
       atualizarSaldo();
       atualizarStreak();
@@ -418,6 +428,9 @@ async function iniciarFaseFlight() {
 
   faseAtual = 'flight';
   rodadaAtiva = true;
+  vooInicioMs = Date.now();
+  ultimoPollStatus = 0;
+  pollCrashEmAndamento = false;
   multiplicadorAtual = 1.00;
   pontosGrafico = [1.00];
   maxYRef = 1.00;
@@ -439,9 +452,25 @@ async function iniciarFaseFlight() {
   roundTimer = setInterval(() => {
     try {
       tempo += 40;
-      const cp = Number(crashPoint) || 1;
-      multiplicadorAtual = Number(multiplicadorAtual) + aceleracao * (1 + tempo / 1800);
-      if (multiplicadorAtual > cp) multiplicadorAtual = cp;
+      let cp = 1;
+
+      if (rodadaId) {
+        // Rodada apostada: o multiplicador é uma função do TEMPO (mesma
+        // fórmula do servidor). O crash point fica secreto; só o servidor
+        // diz quando ele foi atingido.
+        const segundos = Math.max(0, (Date.now() - vooInicioMs) / 1000);
+        multiplicadorAtual = 1 + 0.06 * segundos + 0.01 * segundos * segundos;
+
+        if (Date.now() - ultimoPollStatus >= 250) {
+          ultimoPollStatus = Date.now();
+          verificarCrashServidor();
+        }
+      } else {
+        // Rodada só para assistir (sem aposta): mantém a animação local.
+        cp = Number(crashPoint) || 1;
+        multiplicadorAtual = Number(multiplicadorAtual) + aceleracao * (1 + tempo / 1800);
+        if (multiplicadorAtual > cp) multiplicadorAtual = cp;
+      }
 
       elMultiplicador.textContent = multiplicadorAtual.toFixed(2) + 'x';
       atualizarCor(multiplicadorAtual);
@@ -459,7 +488,7 @@ async function iniciarFaseFlight() {
         return;
       }
 
-      if (multiplicadorAtual >= cp) {
+      if (!rodadaId && multiplicadorAtual >= cp) {
         clearInterval(roundTimer);
         finalizarCrash();
       }
@@ -478,6 +507,27 @@ function gerarCrashLocal() {
   if (r < 0.85) return 1.50 + Math.random() * 1.49;
   if (r < 0.97) return 3.00 + Math.random() * 6.99;
   return 10.00 + Math.random() * 40.00;
+}
+
+// Pergunta ao servidor se a rodada apostada já crashou. Só então o ponto
+// de crash é revelado (para a tela de resultado).
+async function verificarCrashServidor() {
+  if (!rodadaId || !jaApostou || pollCrashEmAndamento) return;
+  pollCrashEmAndamento = true;
+  const idConsultado = rodadaId;
+  try {
+    const data = await api(`rodada/status?id=${encodeURIComponent(idConsultado)}`);
+    if (data.crashed && idConsultado === rodadaId && jaApostou && rodadaAtiva) {
+      crashPoint = Number(data.crashPoint) || multiplicadorAtual;
+      clearInterval(roundTimer);
+      finalizarCrash();
+    }
+  } catch (e) {
+    // Falha transitória de rede não derruba a rodada: tenta no próximo tick.
+    console.error('Erro ao consultar status da rodada:', e);
+  } finally {
+    pollCrashEmAndamento = false;
+  }
 }
 
 // ===== APOSTAR =====
@@ -531,7 +581,7 @@ async function sacar() {
     const data = await api('rodada/sacar', 'POST', { rodadaId });
     rodadaAtiva = false;
     marcarTransicao();
-    saldo = data.saldoNovo;
+    aplicarSaldos(data);
     minhaStreak = data.streak;
     atualizarSaldo();
     atualizarStreak();
@@ -550,6 +600,9 @@ async function sacar() {
     }, 3500);
   } catch (e) {
     elSubLabel.textContent = e.message;
+    // Se a recusa foi porque o voo já tinha crashado, confirma no servidor
+    // e fecha a rodada (o timer foi parado no início desta função).
+    verificarCrashServidor();
   }
 }
 
@@ -558,6 +611,7 @@ async function processarCrash() {
   if (!rodadaId) return null;
   try {
     const data = await api('rodada/crash', 'POST', { rodadaId });
+    aplicarSaldos(data);
     minhaStreak = data.streak;
     atualizarStreak();
     return data;
@@ -609,8 +663,10 @@ async function finalizarCrash() {
   if (tinhaAposta) {
     const efeitos = (servidor && servidor.efeitos) ? [...servidor.efeitos] : [];
     if (servidor && servidor.reembolso > 0) {
-      saldo = servidor.saldoNovo;
+      aplicarSaldos(servidor);
       atualizarSaldo();
+    } else if (servidor) {
+      aplicarSaldos(servidor);
     }
     if (servidor && servidor.streakPerdido > 0) {
       efeitos.push(`💔 Streak de ${servidor.streakPerdido} quebrou`);
@@ -884,6 +940,25 @@ function atualizarSaldo() {
   elSaldo.textContent = saldo.toLocaleString('pt-BR');
 }
 
+// Normaliza as respostas de saldo/bônus de todos os endpoints num único lugar.
+function aplicarSaldos(d) {
+  if (!d || typeof d !== 'object') return;
+  if (d.saldoPts !== undefined) saldo = Number(d.saldoPts) || 0;
+  if (d.saldo !== undefined) saldo = Number(d.saldo) || 0;
+  if (d.saldoNovo !== undefined) saldo = Number(d.saldoNovo) || 0;
+  if (d.novoSaldo !== undefined) saldo = Number(d.novoSaldo) || 0;
+  if (d.saldoBonus !== undefined) saldoBonus = Number(d.saldoBonus) || 0;
+  if (d.novoSaldoBonus !== undefined) saldoBonus = Number(d.novoSaldoBonus) || 0;
+  if (d.temDeposito !== undefined) temDeposito = !!d.temDeposito;
+  if (d.primeiroDepositoBonusAplicado !== undefined) {
+    primeiroDepositoBonusAplicado = !!d.primeiroDepositoBonusAplicado;
+  }
+  if (d.bonusPrimeiroDepositoPct !== undefined) {
+    bonusPrimeiroDepositoPct = Number(d.bonusPrimeiroDepositoPct) || 0;
+  }
+  if (d.bonusCreditado) temDeposito = true;
+}
+
 function adicionarHistorico(valor, ehVitoria) {
   const item = document.createElement('div');
   item.className = `history-item ${ehVitoria ? 'win' : 'loss'}`;
@@ -932,7 +1007,19 @@ function valorDepositoEmReais() {
 function atualizarPtsDeposito() {
   const reais = valorDepositoEmReais();
   const pts = isFinite(reais) && reais > 0 ? Math.round(reais * 100) : 0;
-  $('depPts').innerHTML = `Você recebe: <b>${pts.toLocaleString('pt-BR')} pts</b>`;
+  const bonusPendente = !temDeposito && !primeiroDepositoBonusAplicado;
+  const bonus = bonusPendente ? Math.round(pts * bonusPrimeiroDepositoPct / 100) : 0;
+  $('depPts').innerHTML = bonus > 0
+    ? `Você recebe: <b>${pts.toLocaleString('pt-BR')} pts</b> + <b>${bonus.toLocaleString('pt-BR')} pts de bônus</b> 🎁`
+    : `Você recebe: <b>${pts.toLocaleString('pt-BR')} pts</b>`;
+
+  const infoBonus = $('depBonusInfo');
+  if (infoBonus) {
+    infoBonus.style.display = bonusPendente && bonusPrimeiroDepositoPct > 0 ? '' : 'none';
+    if (bonusPendente) {
+      infoBonus.innerHTML = `<br>🎁 <b>1º depósito:</b> +${bonusPrimeiroDepositoPct}% de bônus`;
+    }
+  }
 }
 
 // inputs rápidos
@@ -1023,14 +1110,23 @@ async function verificarPagamentoRetorno() {
     }
 
     if (data.pago) {
-      saldo = data.novoSaldo;
+      aplicarSaldos(data);
+      if (data.ptsCreditados > 0) temDeposito = true;
+      if (data.primeiroDepositoBonusAplicado !== undefined) {
+        primeiroDepositoBonusAplicado = !!data.primeiroDepositoBonusAplicado;
+      }
       atualizarSaldo();
+      const bonusTxt = data.bonusCreditado > 0
+        ? `\n🎁 Bônus do primeiro depósito: +${data.bonusCreditado.toLocaleString('pt-BR')} pts`
+        : '';
       adicionarHistorico(
-        data.ptsCreditados > 0 ? `Depósito +${data.ptsCreditados} pts` : 'Pagamento confirmado',
+        data.ptsCreditados > 0
+          ? `Depósito +${data.ptsCreditados} pts${data.bonusCreditado > 0 ? ` (bônus +${data.bonusCreditado})` : ''}`
+          : 'Pagamento confirmado',
         true
       );
       alert(data.ptsCreditados > 0
-        ? `✅ Pagamento confirmado!\n\n+${data.ptsCreditados} pontos creditados.\nSaldo: ${data.novoSaldo.toLocaleString('pt-BR')} pts`
+        ? `✅ Pagamento confirmado!\n\n+${data.ptsCreditados.toLocaleString('pt-BR')} pontos creditados.${bonusTxt}\nSaldo: ${Number(data.novoSaldo).toLocaleString('pt-BR')} pts`
         : '✅ Pagamento já havia sido creditado.');
       return;
     }
@@ -1080,6 +1176,7 @@ async function abrirSaque() {
 
   try {
     const data = await api('saque');
+    aplicarSaldos(data);
     const disp = data.disponivel || 0;
     $('saqDisponivel').textContent =
       `${disp.toLocaleString('pt-BR')} pts · R$ ${(disp / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
@@ -1119,7 +1216,7 @@ async function solicitarSaque() {
 
   try {
     const data = await api('saque', 'POST', { valorPts: pts, chavePix: pix });
-    saldo = data.saldoNovo;
+    aplicarSaldos(data);
     atualizarSaldo();
     mostrarStatusSaque(
       `✅ Pedido de R$ ${reais.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} enviado! ` +

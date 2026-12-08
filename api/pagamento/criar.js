@@ -1,6 +1,7 @@
 const Stripe = require('stripe');
 const { pool, initDB } = require('../../lib/db');
 const { verificarToken } = require('../../lib/auth');
+const { carregarTeto } = require('../../lib/config');
 
 // Conversão: R$ 1,00 = 100 pts
 const PTS_POR_REAL = 100;
@@ -38,6 +39,33 @@ module.exports = async (req, res) => {
 
   const pts = Math.round(reais * PTS_POR_REAL);
 
+  // Estimativa do bônus de primeiro depósito (o crédito definitivo acontece
+  // em pagamento/status, na transação idempotente). Só vale se este ainda
+  // for o primeiro depósito pago do usuário.
+  let bonusPrimeiroDepositoPct = 100;
+  let bonusPrimeiroDepositoPts = 0;
+  try {
+    const [{ config }, historico] = await Promise.all([
+      carregarTeto(),
+      pool.query(
+        `SELECT primeiro_deposito_bonus_aplicado,
+                (SELECT COUNT(*)::int FROM depositos
+                  WHERE user_id = usuarios.id AND status = 'pago') AS total_depositos
+           FROM usuarios WHERE id = $1`,
+        [auth.userId]
+      )
+    ]);
+    if (config && config.bonus) {
+      bonusPrimeiroDepositoPct = config.bonus.ativo ? config.bonus.primeiroDepositoPct : 0;
+    }
+    const u = historico.rows[0];
+    if (u && !u.primeiro_deposito_bonus_aplicado && Number(u.total_depositos) === 0) {
+      bonusPrimeiroDepositoPts = Math.round(pts * bonusPrimeiroDepositoPct / 100);
+    }
+  } catch (e) {
+    console.error('estimativa bonus deposito:', e.message);
+  }
+
   try {
     const session = await stripe.checkout.sessions.create({
       payment_method_types: ['card', 'pix', 'boleto'],
@@ -74,6 +102,8 @@ module.exports = async (req, res) => {
       url: session.url,
       sessionId: session.id,
       pts,
+      bonusPrimeiroDepositoPts,
+      bonusPrimeiroDepositoPct,
       valorReais: centavos / 100,
     });
   } catch (e) {

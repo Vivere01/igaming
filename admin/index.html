@@ -81,6 +81,8 @@
     color: #fff; padding: 11px 12px; font-size: 0.95rem; font-weight: 700;
   }
   .prob-campo input[type="number"]:focus { outline: none; border-color: #00ff88; }
+  .prob-duas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 560px) { .prob-duas { grid-template-columns: 1fr; } }
 
   .prob-rot-row, .prob-reg {
     display: grid; grid-template-columns: 1fr 24px 1fr 38px; gap: 8px; align-items: center;
@@ -364,6 +366,55 @@
         </div>
 
         <div class="prob-campo">
+          <label>Bônus e experiência do novato</label>
+          <small>
+            O bônus entra como <b>saldo bônus</b> (jogável, mas não sacável direto).
+            A experiência favorecida vale apenas para quem <b>ainda não depositou</b>,
+            enquanto tiver bônus disponível e até o limite de rodadas abaixo.
+          </small>
+        </div>
+
+        <label class="prob-check">
+          <input type="checkbox" id="bonusAtivo">
+          <span>Ativar bônus de boas-vindas e de primeiro depósito</span>
+        </label>
+
+        <div class="prob-duas">
+          <div class="prob-campo">
+            <label>Bônus ao criar a conta (R$)</label>
+            <input type="number" id="bonusBoasVindasReais" step="0.01" min="0" max="10000" placeholder="20,00">
+            <small>Padrão: <b>R$ 20,00</b> = 2.000 pts</small>
+          </div>
+          <div class="prob-campo">
+            <label>Bônus do primeiro depósito (%)</label>
+            <input type="number" id="bonusPrimeiroDepositoPct" step="1" min="0" max="500" placeholder="100">
+            <small>Padrão: <b>100%</b> do primeiro depósito pago</small>
+          </div>
+        </div>
+
+        <label class="prob-check">
+          <input type="checkbox" id="novatoAtivo">
+          <span>Ativar sorte controlada para novatos sem depósito</span>
+        </label>
+
+        <div class="prob-campo">
+          <label>Rodadas favorecidas do novato</label>
+          <input type="number" id="novatoRodadas" step="1" min="0" max="100" placeholder="12">
+          <small>Quantidade máxima de rodadas com multiplicador favorecido</small>
+        </div>
+
+        <div class="prob-duas">
+          <div class="prob-campo">
+            <label>Multiplicador mínimo do novato</label>
+            <input type="number" id="novatoMinimo" step="0.01" min="1.01" max="50" placeholder="1.80">
+          </div>
+          <div class="prob-campo">
+            <label>Multiplicador máximo do novato</label>
+            <input type="number" id="novatoMaximo" step="0.01" min="1.01" max="50" placeholder="3.00">
+          </div>
+        </div>
+
+        <div class="prob-campo">
           <label>Regras por caixa</label>
           <small>
             Quando o caixa atingir o valor, o teto muda sozinho.
@@ -441,6 +492,14 @@
 let token = localStorage.getItem('admin_token') || null;
 let statsData = null;
 
+// E-mails/chaves PIX são dados de usuários: nunca devem entrar crus no
+// innerHTML (XSS armazenado contra o admin). Sempre escape antes de montar HTML.
+function escaparHtml(valor) {
+  return String(valor ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
 // Login
 async function fazerLogin() {
   const email = document.getElementById('loginEmail').value;
@@ -509,13 +568,13 @@ function renderDashboard() {
   const tbody = document.getElementById('tabelaApostas');
   tbody.innerHTML = d.ultimasApostas.map(a => `
     <tr>
-      <td>${a.email}</td>
-      <td>${a.valor}</td>
+      <td>${escaparHtml(a.email)}</td>
+      <td>${Number(a.valor) || 0}</td>
       <td>${parseFloat(a.crash_point).toFixed(2)}x</td>
       <td>${a.saque_mult ? parseFloat(a.saque_mult).toFixed(2)+'x' : '-'}</td>
-      <td>${a.pagamento || '-'}</td>
-      <td><span class="badge ${a.resultado==='venceu'?'badge-win':'badge-loss'}">${a.resultado}</span></td>
-      <td>${new Date(a.created_at).toLocaleString('pt-BR')}</td>
+      <td>${Number(a.pagamento) || '-'}</td>
+      <td><span class="badge ${a.resultado==='venceu'?'badge-win':'badge-loss'}">${escaparHtml(a.resultado)}</span></td>
+      <td>${escaparHtml(new Date(a.created_at).toLocaleString('pt-BR'))}</td>
     </tr>
   `).join('');
 
@@ -579,12 +638,12 @@ function renderizarUsuarios() {
 
     return `
       <tr>
-        <td style="word-break:break-all">${u.email}${ehAdmin}</td>
+        <td style="word-break:break-all">${escaparHtml(u.email)}${ehAdmin}</td>
         <td><b>${Number(u.saldo_pts).toLocaleString('pt-BR')}</b> pts</td>
         <td style="color:#888">${bonus.toLocaleString('pt-BR')} pts</td>
-        <td style="font-size:0.78rem;color:#aaa">${new Date(u.created_at).toLocaleString('pt-BR')}</td>
+        <td style="font-size:0.78rem;color:#aaa">${escaparHtml(new Date(u.created_at).toLocaleString('pt-BR'))}</td>
         <td>
-          <button class="btn-gerir" onclick="abrirModalUsuario('${u.id}')">⚙ Gerir</button>
+          <button class="btn-gerir" onclick="abrirModalUsuario('${escaparHtml(u.id)}')">⚙ Gerir</button>
         </td>
       </tr>`;
   }).join('');
@@ -614,7 +673,7 @@ function abrirModalNovo() {
   document.getElementById('muBtnExcluir').classList.add('mu-oculto');
   document.getElementById('muInfo').textContent = 'Conta criada com o saldo inicial indicado.';
   document.getElementById('muEmail').disabled = false;
-  preencherModal({ email: '', saldo_pts: 1000, saldo_bonus: 1000, is_admin: false });
+  preencherModal({ email: '', saldo_pts: 2000, saldo_bonus: 2000, is_admin: false });
   document.getElementById('modalUsuario').style.display = 'flex';
 }
 
@@ -818,15 +877,15 @@ async function carregarSaques(silencioso) {
       const acao = pendente
         ? `<button onclick="processarSaque(${s.id}, 'pago')" style="background:#00ff88;border:none;padding:5px 9px;border-radius:6px;cursor:pointer;font-size:0.75rem;font-weight:700">Pago</button>
            <button onclick="processarSaque(${s.id}, 'rejeitado')" style="background:#ff4444;color:#fff;border:none;padding:5px 9px;border-radius:6px;cursor:pointer;font-size:0.75rem;font-weight:700">Rejeitar</button>`
-        : `<span style="color:#888;font-size:0.74rem">${s.processed_by || '-'}</span>`;
+        : `<span style="color:#888;font-size:0.74rem">${escaparHtml(s.processed_by || '-')}</span>`;
 
       return `
         <tr>
-          <td style="font-size:0.8rem">${s.email}</td>
+          <td style="font-size:0.8rem">${escaparHtml(s.email)}</td>
           <td><b>R$ ${reais}</b><br><span style="color:#888;font-size:0.72rem">${Number(s.valor_pts).toLocaleString('pt-BR')} pts</span></td>
-          <td style="font-size:0.76rem;word-break:break-all">${s.chave_pix || '-'}</td>
-          <td><span style="color:${cores[s.status] || '#888'};font-weight:700;text-transform:capitalize">${s.status}</span></td>
-          <td style="font-size:0.74rem;color:#aaa">${quando}</td>
+          <td style="font-size:0.76rem;word-break:break-all">${escaparHtml(s.chave_pix || '-')}</td>
+          <td><span style="color:${escaparHtml(cores[s.status] || '#888')};font-weight:700;text-transform:capitalize">${escaparHtml(s.status)}</span></td>
+          <td style="font-size:0.74rem;color:#aaa">${escaparHtml(quando)}</td>
           <td>${acao}</td>
         </tr>`;
     }).join('');
@@ -862,7 +921,17 @@ async function processarSaque(id, acao) {
 }
 
 // ===== CONTROLE DE PROBABILIDADES =====
-let probDados = { ativo: true, tetoPadrao: 0, regras: [] };
+let probDados = {
+  ativo: true,
+  tetoPadrao: 0,
+  regras: [],
+  bonus: {
+    ativo: true,
+    boasVindasPts: 2000,
+    primeiroDepositoPct: 100,
+    novato: { ativo: true, rodadas: 12, multiplicadorMinimo: 1.8, multiplicadorMaximo: 3 }
+  }
+};
 
 async function carregarProbabilidades() {
   if (!token) return sair();
@@ -882,6 +951,15 @@ async function carregarProbabilidades() {
     const d = await r.json();
     probDados = d.config || { ativo: true, tetoPadrao: 0, regras: [] };
     if (!Array.isArray(probDados.regras)) probDados.regras = [];
+    if (!probDados.bonus || typeof probDados.bonus !== 'object') {
+      probDados.bonus = {
+        ativo: true, boasVindasPts: 2000, primeiroDepositoPct: 100,
+        novato: { ativo: true, rodadas: 12, multiplicadorMinimo: 1.8, multiplicadorMaximo: 3 }
+      };
+    }
+    if (!probDados.bonus.novato || typeof probDados.bonus.novato !== 'object') {
+      probDados.bonus.novato = { ativo: true, rodadas: 12, multiplicadorMinimo: 1.8, multiplicadorMaximo: 3 };
+    }
 
     document.getElementById('probCaixa').textContent =
       'R$ ' + Number(d.caixaReais || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
@@ -891,6 +969,16 @@ async function carregarProbabilidades() {
     document.getElementById('probAtivo').checked = probDados.ativo !== false;
     document.getElementById('probTetoPadrao').value =
       probDados.tetoPadrao > 0 ? probDados.tetoPadrao : '';
+
+    document.getElementById('bonusAtivo').checked = probDados.bonus.ativo !== false;
+    document.getElementById('bonusBoasVindasReais').value =
+      (Number(probDados.bonus.boasVindasPts || 0) / 100).toFixed(2);
+    document.getElementById('bonusPrimeiroDepositoPct').value =
+      probDados.bonus.primeiroDepositoPct ?? 100;
+    document.getElementById('novatoAtivo').checked = probDados.bonus.novato.ativo !== false;
+    document.getElementById('novatoRodadas').value = probDados.bonus.novato.rodadas ?? 12;
+    document.getElementById('novatoMinimo').value = probDados.bonus.novato.multiplicadorMinimo ?? 1.8;
+    document.getElementById('novatoMaximo').value = probDados.bonus.novato.multiplicadorMaximo ?? 3;
 
     renderizarRegras();
 
@@ -913,10 +1001,10 @@ function renderizarRegras() {
   alvo.innerHTML = probDados.regras.map((r, i) => `
     <div class="prob-reg">
       <input type="number" class="pr-caixa" min="0" step="100"
-             value="${r.caixaMinimoReais}" placeholder="5000">
+             value="${Number(r.caixaMinimoReais) || 0}" placeholder="5000">
       <span class="pr-sep">→</span>
       <input type="number" class="pr-teto" min="1.01" max="50" step="0.01"
-             value="${r.teto}" placeholder="2.00">
+             value="${Number(r.teto) || ''}" placeholder="2.00">
       <button class="pr-del" onclick="removerRegra(${i})" title="Remover">✕</button>
     </div>
   `).join('');
@@ -958,11 +1046,48 @@ async function salvarProbabilidades() {
     return;
   }
 
+  const bonusAtivo = document.getElementById('bonusAtivo').checked;
+  const boasVindasReais = parseFloat(document.getElementById('bonusBoasVindasReais').value);
+  const primeiroDepositoPct = parseFloat(document.getElementById('bonusPrimeiroDepositoPct').value);
+  const novatoAtivo = document.getElementById('novatoAtivo').checked;
+  const novatoRodadas = parseInt(document.getElementById('novatoRodadas').value, 10);
+  const novatoMinimo = parseFloat(document.getElementById('novatoMinimo').value);
+  const novatoMaximo = parseFloat(document.getElementById('novatoMaximo').value);
+
+  if (!Number.isFinite(boasVindasReais) || boasVindasReais < 0 || boasVindasReais > 10000) {
+    erro.textContent = 'Bônus de boas-vindas inválido (0 a R$ 10.000).';
+    return;
+  }
+  if (!Number.isFinite(primeiroDepositoPct) || primeiroDepositoPct < 0 || primeiroDepositoPct > 500) {
+    erro.textContent = 'Percentual do primeiro depósito inválido (0 a 500%).';
+    return;
+  }
+  if (!Number.isInteger(novatoRodadas) || novatoRodadas < 0 || novatoRodadas > 100) {
+    erro.textContent = 'Rodadas favorecidas inválidas (0 a 100).';
+    return;
+  }
+  if (!Number.isFinite(novatoMinimo) || novatoMinimo < 1.01 || novatoMinimo > 50 ||
+      !Number.isFinite(novatoMaximo) || novatoMaximo < novatoMinimo || novatoMaximo > 50) {
+    erro.textContent = 'Multiplicadores do novato inválidos: mínimo ≥ 1,01 e máximo ≥ mínimo (até 50x).';
+    return;
+  }
+
   const payload = {
     config: {
       ativo,
       tetoPadrao: isNaN(tetoPadrao) ? 0 : tetoPadrao,
-      regras: probDados.regras.filter(r => r.teto >= 1.01)
+      regras: probDados.regras.filter(r => r.teto >= 1.01),
+      bonus: {
+        ativo: bonusAtivo,
+        boasVindasPts: Math.round(boasVindasReais * 100),
+        primeiroDepositoPct,
+        novato: {
+          ativo: novatoAtivo,
+          rodadas: novatoRodadas,
+          multiplicadorMinimo: novatoMinimo,
+          multiplicadorMaximo: novatoMaximo
+        }
+      }
     }
   };
 

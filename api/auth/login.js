@@ -10,7 +10,7 @@ module.exports = async (req, res) => {
 
   if (!email || !senha) return res.status(400).json({ erro: 'Email e senha obrigatórios' });
 
-  const result = await pool.query('SELECT * FROM usuarios WHERE email = $1', [email]);
+  const result = await pool.query('SELECT * FROM usuarios WHERE LOWER(email) = LOWER($1)', [String(email).trim()]);
   if (result.rows.length === 0) return res.status(401).json({ erro: 'Credenciais inválidas' });
 
   const usuario = result.rows[0];
@@ -22,6 +22,13 @@ module.exports = async (req, res) => {
 
   res.json({
     token,
-    usuario: { id: usuario.id, email: usuario.email, saldoPts: usuario.saldo_pts }
+    usuario: {
+      id: usuario.id,
+      email: usuario.email,
+      saldoPts: usuario.saldo_pts,
+      saldoBonus: usuario.saldo_bonus || 0,
+      saldoSacavel: Math.max(0, usuario.saldo_pts - (usuario.saldo_bonus || 0)),
+      primeiroDepositoBonusAplicado: !!usuario.primeiro_deposito_bonus_aplicado
+    }
   });
 };

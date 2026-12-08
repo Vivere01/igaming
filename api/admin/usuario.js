@@ -15,7 +15,8 @@ const bcrypt = require('bcryptjs');
 // ============================================================
 
 const COLUNAS_RETORNO = `
-  id, email, saldo_pts, saldo_bonus, streak, is_admin, created_at
+  id, email, saldo_pts, saldo_bonus, primeiro_deposito_bonus_aplicado,
+  streak, is_admin, created_at
 `;
 
 module.exports = async (req, res) => {
@@ -39,8 +40,10 @@ async function listar(req, res) {
   const q = String(req.query.q || '').trim();
 
   const detalhe = `
-    u.id, u.email, u.saldo_pts, u.saldo_bonus, u.streak, u.is_admin, u.created_at,
+    u.id, u.email, u.saldo_pts, u.saldo_bonus, u.primeiro_deposito_bonus_aplicado,
+    u.streak, u.is_admin, u.created_at,
     (SELECT COUNT(*) FROM rodadas r2 WHERE r2.user_id = u.id) AS rodadas,
+    (SELECT COUNT(*) FROM rodadas r3 WHERE r3.user_id = u.id AND r3.bonus_novato = TRUE) AS rodadas_bonus_novato,
     (SELECT COALESCE(SUM(valor_centavos),0) FROM depositos d
       WHERE d.user_id = u.id AND d.status = 'pago') AS depositado_centavos,
     (SELECT COUNT(*) FROM saques s WHERE s.user_id = u.id) AS saques_total

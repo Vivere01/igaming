@@ -1,6 +1,7 @@
 const Stripe = require('stripe');
 const { pool, initDB } = require('../../lib/db');
 const { verificarToken } = require('../../lib/auth');
+const { carregarTeto } = require('../../lib/config');
 
 // ============================================================
 // UMA função para duas rotas (o plano Hobby permite 12):
@@ -123,42 +124,111 @@ async function webhook(req, res) {
 // ============================================================
 // O INSERT com ON CONFLICT (session_id) DO NOTHING garante que
 // mesmo dois eventos simultâneos creditam uma única vez.
+//
+// BÔNUS DO PRIMEIRO DEPÓSITO (padrão: 100%):
+//   • transacionado junto com o crédito — ou tudo, ou nada;
+//   • a flag primeiro_deposito_bonus_aplicado + a contagem de depósitos
+//     pagos impede bônus duplicado em retries e no webhook repetido;
+//   • o bônus entra em saldo_bonus (não sacável até virar ganho jogando).
 async function creditar(session) {
   const userId = session.metadata.userId;
   const sessionId = session.id;
   const pts = parseInt(session.metadata.pts || '0', 10);
   const centavos = session.amount_total || 0;
 
-  if (!Number.isInteger(pts) || pts <= 0) {
-    return { ptsCreditados: 0, valorReais: centavos / 100, novoSaldo: null };
-  }
-
-  const inserido = await pool.query(
-    `INSERT INTO depositos (user_id, session_id, valor_centavos, pts, status)
-     VALUES ($1, $2, $3, $4, 'pago')
-     ON CONFLICT (session_id) DO NOTHING
-     RETURNING id`,
-    [userId, sessionId, centavos, pts]
-  );
-
-  let novoSaldo;
-
-  if (inserido.rows.length > 0) {
-    // Primeira vez que vemos esta sessão → credita
-    const upd = await pool.query(
-      'UPDATE usuarios SET saldo_pts = saldo_pts + $1 WHERE id = $2 RETURNING saldo_pts',
-      [pts, userId]
-    );
-    novoSaldo = upd.rows[0] ? upd.rows[0].saldo_pts : 0;
-  } else {
-    // Já creditado antes → só retorna o saldo atual
-    const atual = await pool.query('SELECT saldo_pts FROM usuarios WHERE id = $1', [userId]);
-    novoSaldo = atual.rows[0] ? atual.rows[0].saldo_pts : 0;
-  }
-
-  return {
-    ptsCreditados: inserido.rows.length > 0 ? pts : 0,
+  const vazio = {
+    ptsCreditados: 0,
+    bonusCreditado: 0,
+    primeiroDepositoBonus: false,
     valorReais: centavos / 100,
-    novoSaldo,
+    novoSaldo: null,
+    novoSaldoBonus: null
   };
+
+  if (!Number.isInteger(pts) || pts <= 0) return vazio;
+
+  let pctPrimeiroDeposito = 100;
+  try {
+    const { config } = await carregarTeto();
+    if (config && config.bonus) {
+      pctPrimeiroDeposito = config.bonus.ativo ? config.bonus.primeiroDepositoPct : 0;
+    }
+  } catch (e) {
+    console.error('config bonus deposito:', e.message);
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const u = await client.query(
+      `SELECT saldo_pts, saldo_bonus, primeiro_deposito_bonus_aplicado
+         FROM usuarios WHERE id = $1 FOR UPDATE`,
+      [userId]
+    );
+    if (u.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return { ...vazio, novoSaldo: 0, novoSaldoBonus: 0 };
+    }
+
+    const anteriores = await client.query(
+      `SELECT COUNT(*)::int AS total FROM depositos
+        WHERE user_id = $1 AND status = 'pago' AND session_id <> $2`,
+      [userId, sessionId]
+    );
+
+    const inserido = await client.query(
+      `INSERT INTO depositos (user_id, session_id, valor_centavos, pts, status)
+       VALUES ($1, $2, $3, $4, 'pago')
+       ON CONFLICT (session_id) DO NOTHING
+       RETURNING id`,
+      [userId, sessionId, centavos, pts]
+    );
+
+    if (inserido.rows.length === 0) {
+      // Esta sessão já tinha sido creditada (retorno + webhook, por exemplo).
+      await client.query('COMMIT');
+      return {
+        ...vazio,
+        jaCreditado: true,
+        novoSaldo: u.rows[0].saldo_pts,
+        novoSaldoBonus: u.rows[0].saldo_bonus || 0,
+        primeiroDepositoBonusAplicado: !!u.rows[0].primeiro_deposito_bonus_aplicado
+      };
+    }
+
+    const primeiroDeposito =
+      !u.rows[0].primeiro_deposito_bonus_aplicado && Number(anteriores.rows[0].total) === 0;
+    const bonusCreditado = primeiroDeposito
+      ? Math.round(pts * pctPrimeiroDeposito / 100)
+      : 0;
+
+    const upd = await client.query(
+      `UPDATE usuarios
+          SET saldo_pts = saldo_pts + $1,
+              saldo_bonus = COALESCE(saldo_bonus, 0) + $2,
+              primeiro_deposito_bonus_aplicado =
+                primeiro_deposito_bonus_aplicado OR $3
+        WHERE id = $4
+        RETURNING saldo_pts, saldo_bonus, primeiro_deposito_bonus_aplicado`,
+      [pts, bonusCreditado, primeiroDeposito, userId]
+    );
+
+    await client.query('COMMIT');
+
+    return {
+      ptsCreditados: pts,
+      bonusCreditado,
+      primeiroDepositoBonus: primeiroDeposito,
+      primeiroDepositoBonusAplicado: !!upd.rows[0].primeiro_deposito_bonus_aplicado,
+      valorReais: centavos / 100,
+      novoSaldo: upd.rows[0].saldo_pts,
+      novoSaldoBonus: upd.rows[0].saldo_bonus || 0
+    };
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
 }

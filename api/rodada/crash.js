@@ -28,13 +28,14 @@ module.exports = async (req, res) => {
 
   // Já processada (vitória ou crash anterior)
   if (rodada.crash_processed) {
-    const u = await pool.query('SELECT saldo_pts, streak FROM usuarios WHERE id = $1', [auth.userId]);
+    const u = await pool.query('SELECT saldo_pts, saldo_bonus, streak FROM usuarios WHERE id = $1', [auth.userId]);
     return res.json({
       jaProcessado: true,
       reembolso: 0,
       efeitos: [],
       streak: u.rows[0].streak || 0,
-      saldoNovo: u.rows[0].saldo_pts
+      saldoNovo: u.rows[0].saldo_pts,
+      saldoBonus: u.rows[0].saldo_bonus || 0
     });
   }
 
@@ -69,25 +70,45 @@ module.exports = async (req, res) => {
     streak = 0;
   }
 
-  // ===== GRAVAR =====
-  await pool.query(
-    `UPDATE rodadas SET crash_processed = TRUE, resultado = 'perdeu' WHERE id = $1`,
+  // ===== GRAVAR (condicional: só UMA requisição processa a derrota) =====
+  // Sem a guarda, N POSTs simultâneos passavam no SELECT acima e creditavam
+  // o reembolso do escudo N vezes.
+  const gravado = await pool.query(
+    `UPDATE rodadas
+        SET crash_processed = TRUE, resultado = 'perdeu'
+      WHERE id = $1 AND saque_mult IS NULL AND crash_processed = FALSE
+      RETURNING id`,
     [rodadaId]
   );
+  if (gravado.rows.length === 0) {
+    const u = await pool.query('SELECT saldo_pts, saldo_bonus, streak FROM usuarios WHERE id = $1', [auth.userId]);
+    return res.json({
+      jaProcessado: true,
+      reembolso: 0,
+      efeitos: [],
+      streak: u.rows[0].streak || 0,
+      saldoNovo: u.rows[0].saldo_pts,
+      saldoBonus: u.rows[0].saldo_bonus || 0
+    });
+  }
 
-  let novoSaldo;
+  let atualizado;
   if (reembolso > 0) {
-    const cred = await pool.query(
-      'UPDATE usuarios SET saldo_pts = saldo_pts + $1, streak = $2 WHERE id = $3 RETURNING saldo_pts',
+    atualizado = await pool.query(
+      `UPDATE usuarios
+          SET saldo_pts = saldo_pts + $1, streak = $2
+        WHERE id = $3
+        RETURNING saldo_pts, saldo_bonus`,
       [reembolso, streak, auth.userId]
     );
-    novoSaldo = cred.rows[0].saldo_pts;
   } else {
-    const upd = await pool.query(
-      'UPDATE usuarios SET streak = $1 WHERE id = $2 RETURNING saldo_pts',
+    atualizado = await pool.query(
+      `UPDATE usuarios
+          SET streak = $1
+        WHERE id = $2
+        RETURNING saldo_pts, saldo_bonus`,
       [streak, auth.userId]
     );
-    novoSaldo = upd.rows[0].saldo_pts;
   }
 
   res.json({
@@ -95,6 +116,7 @@ module.exports = async (req, res) => {
     efeitos,
     streak,
     streakPerdido: streakAntes > 0 && streak === 0 ? streakAntes : 0,
-    saldoNovo: novoSaldo
+    saldoNovo: atualizado.rows[0].saldo_pts,
+    saldoBonus: atualizado.rows[0].saldo_bonus || 0
   });
 };

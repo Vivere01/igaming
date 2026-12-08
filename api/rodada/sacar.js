@@ -72,16 +72,26 @@ module.exports = async (req, res) => {
 
   const novoStreak = streak + 1;
 
-  // ===== GRAVAR =====
-  await pool.query(
+  // ===== GRAVAR (condicional: só UMA requisição vence a corrida) =====
+  // As verificações acima são TOCTOU (SELECT depois UPDATE). A guarda real
+  // está aqui: saque_mult IS NULL. Quem perder a corrida recebe 0 linhas e
+  // NÃO credita de novo.
+  const gravado = await pool.query(
     `UPDATE rodadas
-     SET saque_mult = $1, pagamento = $2, resultado = 'venceu', crash_processed = TRUE
-     WHERE id = $3`,
+        SET saque_mult = $1, pagamento = $2, resultado = 'venceu', crash_processed = TRUE
+      WHERE id = $3 AND saque_mult IS NULL AND crash_processed = FALSE
+      RETURNING id`,
     [mult, pagamento, rodadaId]
   );
+  if (gravado.rows.length === 0) {
+    return res.status(400).json({ erro: 'Já finalizada' });
+  }
 
   const credited = await pool.query(
-    'UPDATE usuarios SET saldo_pts = saldo_pts + $1, streak = $2 WHERE id = $3 RETURNING saldo_pts',
+    `UPDATE usuarios
+        SET saldo_pts = saldo_pts + $1, streak = $2
+      WHERE id = $3
+      RETURNING saldo_pts, saldo_bonus`,
     [pagamento, novoStreak, auth.userId]
   );
 
@@ -91,6 +101,7 @@ module.exports = async (req, res) => {
     efeitos,
     streak: novoStreak,
     streakBonus: bonusPct,
-    saldoNovo: credited.rows[0].saldo_pts
+    saldoNovo: credited.rows[0].saldo_pts,
+    saldoBonus: credited.rows[0].saldo_bonus || 0
   });
 };

@@ -32,15 +32,23 @@ button { -webkit-user-select: none; user-select: none; }
 /* ===== AUTH ===== */
 .auth-screen {
   position: fixed; inset: 0;
-  display: flex; align-items: center; justify-content: center;
+  display: flex; align-items: flex-start; justify-content: center;
   background: #050505; z-index: 200;
   padding: calc(16px + var(--safe-t)) 16px calc(16px + var(--safe-b));
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* margin:auto centraliza sem cortar o topo quando o conteúdo não cabe */
+.auth-wrap {
+  margin: auto;
+  width: 100%; max-width: 960px;
+  display: flex; flex-wrap: wrap; gap: 22px;
+  align-items: stretch; justify-content: center;
 }
 .auth-card {
   background: #0a0a0a; border: 1px solid #222; border-radius: 20px;
   padding: 32px 24px; width: 100%; max-width: 360px; text-align: center;
-  flex-shrink: 0;
+  flex: 0 0 auto;
 }
 .auth-logo { font-size: 1.8rem; font-weight: 900; color: #00ff88; line-height: 1.1; margin-bottom: 24px; }
 .auth-tabs { display: flex; gap: 8px; margin-bottom: 20px; }
@@ -60,6 +68,107 @@ button { -webkit-user-select: none; user-select: none; }
   color: #000; font-size: 1.1rem; font-weight: 900; cursor: pointer;
 }
 .auth-erro { color: #ff4444; font-size: 0.85rem; margin-top: 12px; min-height: 1.2em; }
+.auth-cta {
+  margin-top: 14px; background: rgba(0,255,136,0.07); border: 1px solid rgba(0,255,136,0.26);
+  color: #c9ffe4; font-size: 0.82rem; font-weight: 600; border-radius: 12px; padding: 11px 12px;
+  line-height: 1.4;
+}
+.auth-cta b { color: #00ff88; }
+
+/* ===== PRÉVIA ANIMADA (stinger da tela de login) ===== */
+.preview {
+  flex: 1 1 340px; max-width: 520px; min-width: 270px;
+  background:
+    radial-gradient(120% 80% at 50% -10%, rgba(0,255,136,0.10) 0%, rgba(0,255,136,0) 60%),
+    #070707;
+  border: 1px solid #1d2a23; border-radius: 20px;
+  padding: 14px 14px 11px;
+  display: flex; flex-direction: column; gap: 9px;
+  overflow: hidden;
+}
+.pv-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pv-tag {
+  font-size: 0.6rem; font-weight: 800; letter-spacing: 0.16em; color: #00ff88;
+  border: 1px solid rgba(0,255,136,0.4); background: rgba(0,255,136,0.10);
+  padding: 4px 9px; border-radius: 999px;
+}
+.pv-demo { font-size: 0.64rem; color: #5f5f5f; letter-spacing: 0.06em; }
+
+.pv-multi {
+  font-size: 3.1rem; font-weight: 900; line-height: 1; text-align: center;
+  color: #00ff88; font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
+  text-shadow: 0 0 28px rgba(0,255,136,0.35);
+  transition: color 0.2s ease;
+}
+.pv-multi.aviso   { color: #ffd166; text-shadow: 0 0 28px rgba(255,209,102,0.35); }
+.pv-multi.perigo  { color: #ff5a5a; text-shadow: 0 0 28px rgba(255,90,90,0.40); }
+.pv-sub {
+  text-align: center; font-size: 0.78rem; color: #8a8a8a; min-height: 1.15em;
+  margin-top: -4px;
+}
+
+.pv-canvas {
+  position: relative; height: 212px; border-radius: 14px;
+  background: linear-gradient(180deg, #07100c 0%, #060606 70%);
+  border: 1px solid #16211b; overflow: hidden; flex-shrink: 0;
+}
+.pv-canvas canvas { width: 100%; height: 100%; display: block; }
+
+.pv-chip {
+  position: absolute; top: 9px; left: 9px; z-index: 3;
+  background: rgba(0,0,0,0.62); border: 1px solid #2a3a31; color: #93a89d;
+  font-size: 0.68rem; padding: 5px 9px; border-radius: 8px;
+  opacity: 0; transform: translateY(-6px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.pv-chip.on { opacity: 1; transform: none; }
+.pv-chip b { color: #fff; font-weight: 800; }
+
+.pv-btn {
+  position: absolute; left: 50%; bottom: 10px; z-index: 3;
+  transform: translateX(-50%) translateY(8px);
+  background: #00ff88; color: #000; border: none; border-radius: 11px;
+  padding: 11px 26px; font-size: 0.86rem; font-weight: 900; letter-spacing: 0.02em;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.pv-btn.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+.pv-btn.pressed { transform: translateX(-50%) translateY(0) scale(0.93); filter: brightness(1.25); }
+
+.pv-saque {
+  position: absolute; inset: 0; z-index: 4;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  background: radial-gradient(62% 62% at 50% 50%, rgba(0,255,136,0.24) 0%, rgba(0,0,0,0.88) 72%);
+  opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+}
+.pv-saque.on { opacity: 1; }
+.pv-saque-rot { font-size: 0.66rem; letter-spacing: 0.24em; color: #8effc8; font-weight: 800; }
+.pv-saque-val {
+  font-size: 2.7rem; font-weight: 900; color: #00ff88; line-height: 1;
+  font-variant-numeric: tabular-nums; text-shadow: 0 0 34px rgba(0,255,136,0.55);
+}
+.pv-saque.on .pv-saque-val { animation: pvPop 0.42s cubic-bezier(0.2, 1.6, 0.4, 1); }
+.pv-saque-mult { font-size: 0.85rem; color: #fff; font-weight: 600; }
+.pv-saque-mult b { color: #00ff88; }
+
+@keyframes pvPop {
+  from { transform: scale(0.45); opacity: 0; }
+  to   { transform: scale(1);    opacity: 1; }
+}
+
+.pv-rodape {
+  font-size: 0.65rem; color: #565656; text-align: center; line-height: 1.4;
+}
+
+@media (max-width: 760px) {
+  .auth-wrap { gap: 16px; }
+  .preview { max-width: 100%; min-width: 0; padding: 13px 13px 10px; gap: 8px; }
+  .pv-multi { font-size: 2.4rem; }
+  .pv-canvas { height: 162px; }
+  .pv-saque-val { font-size: 2.15rem; }
+  .pv-btn { padding: 10px 22px; font-size: 0.8rem; }
+  .auth-card { padding: 24px 18px; }
+}
 
 /* ===== HEADER ===== */
 .app-header {
@@ -444,6 +553,8 @@ canvas { width: 100%; height: 100%; display: block; }
 .conta-avatar { font-size: 2.5rem; }
 .conta-email { font-weight: 700; font-size: 0.95rem; word-break: break-all; }
 .conta-saldo { color: #00ff88; font-weight: 800; font-size: 1.1rem; }
+.conta-bonus { color: #ffd166; font-weight: 700; font-size: 0.9rem; }
+.conta-sacavel { color: #9be7ff; font-weight: 700; font-size: 0.9rem; }
 .conta-streak { color: #ff9d00; font-weight: 800; font-size: 0.95rem; }
 .conta-id { font-size: 0.7rem; color: #555; word-break: break-all; }
 .conta-actions { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
