@@ -44,12 +44,17 @@ module.exports = async (req, res) => {
     atribMeta.fbp || atrib.utm_source || atrib.utm_medium || atrib.utm_campaign);
 
   // Telefone: obrigatório no formulário do site, mas aceito ausente em
-  // cadastros legados/panel administrativo. Só dígitos no padrão
-  // E.164 com 55 — nunca guarda caracteres fora disso (XSS/travamento).
-  const telefoneBruto = String(entrada.telefone || '').replace(/\D/g, '');
-  const telefone = /^55\d{10,11}$/.test(telefoneBruto) ? telefoneBruto : null;
-  if (entrada.telefone && !telefone) {
-    return res.status(400).json({ erro: 'Telefone inválido (informe DDD + número)' });
+  // cadastros legados/panel administrativo. Normaliza para E.164 com 55
+  // (aceita "11 98765-4321" ou "5511987654321") e guarda só dígitos —
+  // nunca caracteres fora disso (XSS/travamento).
+  const telefoneDigitos = String(entrada.telefone || '').replace(/\D/g, '');
+  let telefone = null;
+  if (entrada.telefone) {
+    const completo = /^55\d{10,11}$/.test(telefoneDigitos)
+      ? telefoneDigitos
+      : (/^\d{10,11}$/.test(telefoneDigitos) ? '55' + telefoneDigitos : '');
+    if (completo) telefone = completo;
+    else return res.status(400).json({ erro: 'Telefone inválido (informe DDD + número)' });
   }
 
   const senhaHash = bcrypt.hashSync(senha, 10);
