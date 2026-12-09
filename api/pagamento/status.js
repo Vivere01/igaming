@@ -3,6 +3,7 @@ const { pool, initDB } = require('../../lib/db');
 const { verificarToken } = require('../../lib/auth');
 const { carregarTeto } = require('../../lib/config');
 const { registrarCompraTx, enviarEventosPendentes, normalizarAtribuicao } = require('../../lib/tiktok');
+const { registrarCompraMetaTx, enviarEventosMetaPendentes, normalizarAtribuicaoMeta } = require('../../lib/meta');
 
 // ============================================================
 // UMA função para duas rotas (o plano Hobby permite 12):
@@ -164,7 +165,7 @@ async function creditar(session) {
 
     const u = await client.query(
       `SELECT email, saldo_pts, saldo_bonus, primeiro_deposito_bonus_aplicado,
-              tiktok_ttclid, tiktok_ttp
+              tiktok_ttclid, tiktok_ttp, meta_fbclid, meta_fbp
          FROM usuarios WHERE id = $1 FOR UPDATE`,
       [userId]
     );
@@ -178,6 +179,14 @@ async function creditar(session) {
     const atribSessao = normalizarAtribuicao(session.metadata || {});
     const ttclidEvento = u.rows[0].tiktok_ttclid || atribSessao.ttclid || null;
     const ttpEvento = u.rows[0].tiktok_ttp || atribSessao.ttp || null;
+
+    // Atribuição Meta (fbclid/fbp/fbc): mesma lógica — cadastro primeiro,
+    // metadata da sessão cobre contas antigas.
+    const atribMetaSessao = normalizarAtribuicaoMeta(session.metadata || {});
+    const fbclidEvento = u.rows[0].meta_fbclid || atribMetaSessao.fbclid || null;
+    const fbpEvento = u.rows[0].meta_fbp || atribMetaSessao.fbp || null;
+    const fbcEvento = atribMetaSessao.fbc ||
+      (fbclidEvento ? 'fb.1.' + new Date().getTime() + '.' + fbclidEvento : null);
 
     const anteriores = await client.query(
       `SELECT COUNT(*)::int AS total FROM depositos
@@ -201,14 +210,20 @@ async function creditar(session) {
         userId, sessionId, centavos,
         ttclid: ttclidEvento, ttp: ttpEvento
       });
+      const metaEvId = await registrarCompraMetaTx(client, {
+        userId, sessionId, centavos,
+        fbclid: fbclidEvento, fbp: fbpEvento, fbc: fbcEvento
+      });
       await client.query('COMMIT');
       try { await enviarEventosPendentes(5); } catch (e) { console.error('tiktok eventos:', e.message); }
+      try { await enviarEventosMetaPendentes(5); } catch (e) { console.error('meta eventos:', e.message); }
       return {
         ...vazio,
         jaCreditado: true,
         novoSaldo: u.rows[0].saldo_pts,
         novoSaldoBonus: u.rows[0].saldo_bonus || 0,
         tiktokEventId: evId,
+        metaEventId: metaEvId,
         primeiroDepositoBonusAplicado: !!u.rows[0].primeiro_deposito_bonus_aplicado
       };
     }
@@ -236,14 +251,20 @@ async function creditar(session) {
       userId, sessionId, centavos,
       ttclid: ttclidEvento, ttp: ttpEvento
     });
+    const metaEventId = await registrarCompraMetaTx(client, {
+      userId, sessionId, centavos,
+      fbclid: fbclidEvento, fbp: fbpEvento, fbc: fbcEvento
+    });
 
     await client.query('COMMIT');
 
     // Envio imediato quando há token (falha aqui nunca desfaz o depósito).
     try { await enviarEventosPendentes(5); } catch (e) { console.error('tiktok eventos:', e.message); }
+    try { await enviarEventosMetaPendentes(5); } catch (e) { console.error('meta eventos:', e.message); }
 
     return {
       tiktokEventId,
+      metaEventId,
       ptsCreditados: pts,
       bonusCreditado,
       primeiroDepositoBonus: primeiroDeposito,

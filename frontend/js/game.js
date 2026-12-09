@@ -73,6 +73,21 @@ function rastrearTikTok(evento, params) {
   } catch (e) { /* analytics nunca pode quebrar o fluxo */ }
 }
 
+// ===== META PIXEL (aquisição) =====
+// Mesmo desenho do TikTok: script no <head>, aqui só disparamos os
+// eventos de funil. Sem pixel (ou bloqueador), vira no-op.
+// Terceiro parâmetro carrega { eventID } para deduplicar com a
+// Conversions API server-side ("purchase_<session_id>").
+let compraMetaRastreada = '';
+function rastrearMeta(evento, params, opcoes) {
+  try {
+    if (typeof window.fbq === 'function') {
+      if (opcoes) window.fbq('track', evento, params || {}, opcoes);
+      else window.fbq('track', evento, params || {});
+    }
+  } catch (e) { /* analytics nunca pode quebrar o fluxo */ }
+}
+
 const CHAVE_ATRIBUICAO_TIKTOK = 'saque_tiktok_atribuicao';
 
 function lerCookieTikTok(nome) {
@@ -93,18 +108,27 @@ function capturarAtribuicaoTikTok() {
   try {
     const params = new URLSearchParams(window.location.search);
     const cookieTtp = lerCookieTikTok('_ttp');
+    const fbclidParam = params.get('fbclid') || lerCookieTikTok('fbclid') || '';
+    const fbcSalvo = lerCookieTikTok('_fbc');
+    const fbpSalvo = lerCookieTikTok('_fbp');
     const atual = {
       ttclid: params.get('ttclid') || lerCookieTikTok('ttclid') || '',
       ttp: cookieTtp || params.get('ttp') || '',
+      fbclid: fbclidParam,
+      fbp: fbpSalvo,
+      // _fbc não é setado pelo pixel por padrão: montamos no padrão da
+      // Meta a partir do fbclid quando o cookie não existe.
+      fbc: fbcSalvo || (fbclidParam ? 'fb.1.' + Date.now() + '.' + fbclidParam : ''),
       utm_source: params.get('utm_source') || '',
       utm_medium: params.get('utm_medium') || '',
       utm_campaign: params.get('utm_campaign') || ''
     };
     const salvo = lerAtribuicaoTikTok() || {};
-    const jaTemClique = !!salvo.ttclid;
+    const jaTemClique = !!(salvo.ttclid || salvo.fbclid);
     const merged = { ...salvo };
     for (const [k, v] of Object.entries(atual)) {
-      if (v && (!merged[k] || (!jaTemClique && (k === 'ttclid' || k === 'ttp')))) {
+      const firstTouch = (k === 'ttclid' || k === 'ttp' || k === 'fbclid' || k === 'fbp');
+      if (v && (!merged[k] || (!jaTemClique && firstTouch))) {
         merged[k] = v;
       }
     }
@@ -203,6 +227,12 @@ async function fazerAuth() {
         content_type: 'product',
         description: 'Conta criada com bônus de boas-vindas'
       });
+      rastrearMeta('CompleteRegistration', {
+        content_name: 'Saque no Tempo',
+        content_id: 'cadastro',
+        content_type: 'product',
+        description: 'Conta criada com bônus de boas-vindas'
+      });
     }
     entrarNoJogo();
   } catch (e) {
@@ -215,6 +245,12 @@ async function fazerAuth() {
 
 function entrarNoJogo() {
   rastrearTikTok('ViewContent', {
+    content_name: 'Saque no Tempo',
+    content_id: 'jogo',
+    content_type: 'product',
+    description: 'Entrou no jogo'
+  });
+  rastrearMeta('ViewContent', {
     content_name: 'Saque no Tempo',
     content_id: 'jogo',
     content_type: 'product',
@@ -1140,6 +1176,15 @@ async function iniciarPagamento() {
     description: 'Depósito via checkout',
     contents: [{ content_id: 'pontos', content_type: 'product', quantity: 1, price: reais }]
   });
+  rastrearMeta('InitiateCheckout', {
+    value: reais,
+    currency: 'BRL',
+    content_name: 'Depósito de pontos',
+    content_id: 'deposito',
+    content_type: 'product',
+    description: 'Depósito via checkout',
+    contents: [{ content_id: 'pontos', content_type: 'product', quantity: 1, price: reais }]
+  });
 
   btn.disabled = true;
   btn.textContent = 'ABRINDO CHECKOUT...';
@@ -1222,6 +1267,25 @@ async function verificarPagamentoRetorno() {
             price: valorCompra
           }]
         });
+      }
+      if (valorCompra > 0 && compraMetaRastreada !== sessionId) {
+        compraMetaRastreada = sessionId;
+        rastrearMeta('Purchase', {
+          value: valorCompra,
+          currency: 'BRL',
+          content_name: 'Depósito de pontos',
+          content_id: 'deposito',
+          content_type: 'product',
+          description: 'Depósito confirmado',
+          contents: [{
+            content_id: 'pontos',
+            content_type: 'product',
+            quantity: 1,
+            price: valorCompra
+          }]
+          // Dedup com a Conversions API: o servidor envia o MESMO eventID
+          // ("purchase_<session_id>") a partir da confirmação do pagamento.
+        }, { eventID: 'purchase_' + sessionId });
       }
       const bonusTxt = data.bonusCreditado > 0
         ? `\n🎁 Bônus do primeiro depósito: +${data.bonusCreditado.toLocaleString('pt-BR')} pts`

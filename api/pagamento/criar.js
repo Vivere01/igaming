@@ -3,6 +3,7 @@ const { pool, initDB } = require('../../lib/db');
 const { verificarToken } = require('../../lib/auth');
 const { carregarTeto } = require('../../lib/config');
 const { normalizarAtribuicao } = require('../../lib/tiktok');
+const { normalizarAtribuicaoMeta } = require('../../lib/meta');
 
 // Conversão: R$ 1,00 = 100 pts
 const PTS_POR_REAL = 100;
@@ -47,11 +48,15 @@ module.exports = async (req, res) => {
   let bonusPrimeiroDepositoPts = 0;
   let ttclidSessao = '';
   let ttpSessao = '';
+  let fbclidSessao = '';
+  let fbpSessao = '';
+  let fbcSessao = '';
   try {
     const [{ config }, historico] = await Promise.all([
       carregarTeto(),
       pool.query(
         `SELECT primeiro_deposito_bonus_aplicado, tiktok_ttclid, tiktok_ttp,
+                meta_fbclid, meta_fbp,
                 (SELECT COUNT(*)::int FROM depositos
                   WHERE user_id = usuarios.id AND status = 'pago') AS total_depositos
            FROM usuarios WHERE id = $1`,
@@ -66,11 +71,15 @@ module.exports = async (req, res) => {
       bonusPrimeiroDepositoPts = Math.round(pts * bonusPrimeiroDepositoPct / 100);
     }
 
-    // Atribuição TikTok: usa a do cadastro; se o navegador trouxer uma nova
-    // (conta criada antes da captura), grava só se o usuário ainda não tiver.
+    // Atribuição TikTok + Meta: usa a do cadastro; se o navegador trouxer uma
+    // nova (conta criada antes da captura), grava só se o usuário ainda não tiver.
     const atribReq = normalizarAtribuicao((req.body || {}).atribuicao);
+    const atribMetaReq = normalizarAtribuicaoMeta((req.body || {}).atribuicao);
     ttclidSessao = (u && u.tiktok_ttclid) || atribReq.ttclid || '';
     ttpSessao = (u && u.tiktok_ttp) || atribReq.ttp || '';
+    fbclidSessao = (u && u.meta_fbclid) || atribMetaReq.fbclid || '';
+    fbpSessao = (u && u.meta_fbp) || atribMetaReq.fbp || '';
+    fbcSessao = atribMetaReq.fbc || (fbclidSessao ? 'fb.1.' + Date.now() + '.' + fbclidSessao : '');
     if (u && atribReq.ttclid && !u.tiktok_ttclid) {
       await pool.query(
         `UPDATE usuarios
@@ -79,6 +88,16 @@ module.exports = async (req, res) => {
                 atribuicao_at = COALESCE(atribuicao_at, NOW())
           WHERE id = $1 AND COALESCE(tiktok_ttclid, '') = ''`,
         [auth.userId, atribReq.ttclid, atribReq.ttp || null]
+      ).catch(() => {});
+    }
+    if (u && atribMetaReq.fbclid && !u.meta_fbclid) {
+      await pool.query(
+        `UPDATE usuarios
+            SET meta_fbclid = $2,
+                meta_fbp = COALESCE(NULLIF(meta_fbp, ''), $3),
+                atribuicao_at = COALESCE(atribuicao_at, NOW())
+          WHERE id = $1 AND COALESCE(meta_fbclid, '') = ''`,
+        [auth.userId, atribMetaReq.fbclid, atribMetaReq.fbp || null]
       ).catch(() => {});
     }
   } catch (e) {
@@ -115,8 +134,7 @@ module.exports = async (req, res) => {
             ...(ttclidSessao ? { ttclid: ttclidSessao } : {}),
             ...(ttpSessao ? { ttp: ttpSessao } : {})
           }
-        } : {}),
-      },
+        } : {}),      },
       success_url: `${SITE_URL}/?pagamento=ok&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${SITE_URL}/?pagamento=cancelado`,
       metadata: {
@@ -124,6 +142,9 @@ module.exports = async (req, res) => {
         pts: String(pts),
         ...(ttclidSessao ? { ttclid: ttclidSessao } : {}),
         ...(ttpSessao ? { ttp: ttpSessao } : {}),
+        ...(fbclidSessao ? { fbclid: fbclidSessao } : {}),
+        ...(fbpSessao ? { fbp: fbpSessao } : {}),
+        ...(fbcSessao ? { fbc: fbcSessao } : {}),
       },
     });
 

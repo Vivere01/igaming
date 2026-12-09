@@ -2,6 +2,7 @@ const { pool, initDB } = require('../../lib/db');
 const { gerarToken } = require('../../lib/auth');
 const { carregarTeto } = require('../../lib/config');
 const { normalizarAtribuicao } = require('../../lib/tiktok');
+const { normalizarAtribuicaoMeta } = require('../../lib/meta');
 const bcrypt = require('bcryptjs');
 
 module.exports = async (req, res) => {
@@ -37,18 +38,24 @@ module.exports = async (req, res) => {
   // pelo navegador e enviado no cadastro. É o que amarra o depósito futuro
   // ao clique do anúncio, mesmo dias depois.
   const atrib = normalizarAtribuicao(entrada.atribuicao || entrada.tiktok);
-  const temAtribuicao = !!(atrib.ttclid || atrib.ttp || atrib.utm_source || atrib.utm_medium || atrib.utm_campaign);
+  // Mesmo objeto carrega a atribuição do Meta (fbclid/fbp/fbc).
+  const atribMeta = normalizarAtribuicaoMeta(entrada.atribuicao || entrada.meta);
+  const temAtribuicao = !!(atrib.ttclid || atrib.ttp || atribMeta.fbclid ||
+    atribMeta.fbp || atrib.utm_source || atrib.utm_medium || atrib.utm_campaign);
 
   const senhaHash = bcrypt.hashSync(senha, 10);
   const result = await pool.query(
     `INSERT INTO usuarios
        (email, senha_hash, saldo_pts, saldo_bonus,
-        tiktok_ttclid, tiktok_ttp, utm_source, utm_medium, utm_campaign, atribuicao_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $10 THEN NOW() END)
+        tiktok_ttclid, tiktok_ttp, meta_fbclid, meta_fbp,
+        utm_source, utm_medium, utm_campaign, atribuicao_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CASE WHEN $12 THEN NOW() END)
      RETURNING id, email, saldo_pts, saldo_bonus, primeiro_deposito_bonus_aplicado`,
     [email, senhaHash, bonusBoasVindas, bonusBoasVindas,
-     atrib.ttclid || null, atrib.ttp || null, atrib.utm_source || null,
-     atrib.utm_medium || null, atrib.utm_campaign || null, temAtribuicao]
+     atrib.ttclid || null, atrib.ttp || null,
+     atribMeta.fbclid || null, atribMeta.fbp || null,
+     atrib.utm_source || null, atrib.utm_medium || null, atrib.utm_campaign || null,
+     temAtribuicao]
   );
 
   const usuario = result.rows[0];

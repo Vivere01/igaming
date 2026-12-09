@@ -2,6 +2,7 @@ const { pool, initDB } = require('../../lib/db');
 const { exigirAdmin } = require('../../lib/admin');
 const { carregarTeto, salvarConfig, normalizar, TETO_MINIMO } = require('../../lib/config');
 const { enviarEventosPendentes } = require('../../lib/tiktok');
+const { enviarEventosMetaPendentes } = require('../../lib/meta');
 
 // ============================================================
 // UMA função para três rotas (o plano Hobby permite 12):
@@ -30,8 +31,11 @@ module.exports = async (req, res) => {
   if (ehRotaTikTok(req)) {
     if (req.method !== 'POST') return res.status(405).json({ erro: 'Método não permitido' });
     const limite = req.body && req.body.limite !== undefined ? req.body.limite : 50;
-    const resultado = await enviarEventosPendentes(limite);
-    return res.json({ ok: true, ...resultado });
+    const [tiktok, meta] = await Promise.all([
+      enviarEventosPendentes(limite),
+      enviarEventosMetaPendentes(limite)
+    ]);
+    return res.json({ ok: true, tiktok, meta });
   }
 
   if (ehRotaConfig(req)) {
