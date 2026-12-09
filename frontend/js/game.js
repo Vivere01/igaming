@@ -194,12 +194,35 @@ function mudarTab(tab) {
   event.target.classList.add('active');
   elBtnAuth.textContent = tab === 'login' ? 'ENTRAR' : 'CRIAR CONTA';
   elAuthErro.textContent = '';
+  // Campo de telefone só existe no cadastro (não aparece no login).
+  const elTel = $('authTelefone');
+  elTel.style.display = tab === 'cadastro' ? '' : 'none';
+  if (tab === 'login') elTel.value = '';
+}
+
+// Normaliza telefone brasileiro para o padrão usado no banco e no hash
+// da Meta (E.164 sem '+'): dígitos apenas, sempre com 55 na frente.
+function normalizarTelefone(valor) {
+  const digitos = String(valor || '').replace(/\D/g, '');
+  if (digitos.length >= 12 && digitos.startsWith('55')) return digitos;
+  if (digitos.length === 10 || digitos.length === 11) return '55' + digitos;
+  return '';
 }
 
 async function fazerAuth() {
   const email = $('authEmail').value;
   const senha = $('authSenha').value;
   if (!email || !senha) { elAuthErro.textContent = 'Preencha todos os campos'; return; }
+
+  // Telefone: obrigatório no cadastro (opcional no login).
+  let telefone = '';
+  if (tabMode === 'cadastro') {
+    telefone = normalizarTelefone($('authTelefone').value);
+    if (!telefone) {
+      elAuthErro.textContent = 'Informe um telefone válido (DDD + número)';
+      return;
+    }
+  }
 
   // Clique do usuário = desbloqueio de áudio (exigência dos navegadores)
   Som.desbloquear();
@@ -210,6 +233,7 @@ async function fazerAuth() {
     const endpoint = tabMode === 'login' ? 'auth/login' : 'auth/cadastro';
     const data = await api(endpoint, 'POST', {
       email, senha,
+      ...(telefone ? { telefone } : {}),
       atribuicao: tabMode === 'cadastro' ? capturarAtribuicaoTikTok() : undefined
     });
     token = data.token;

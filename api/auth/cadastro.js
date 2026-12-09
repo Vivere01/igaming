@@ -43,17 +43,26 @@ module.exports = async (req, res) => {
   const temAtribuicao = !!(atrib.ttclid || atrib.ttp || atribMeta.fbclid ||
     atribMeta.fbp || atrib.utm_source || atrib.utm_medium || atrib.utm_campaign);
 
+  // Telefone: obrigatório no formulário do site, mas aceito ausente em
+  // cadastros legados/panel administrativo. Só dígitos no padrão
+  // E.164 com 55 — nunca guarda caracteres fora disso (XSS/travamento).
+  const telefoneBruto = String(entrada.telefone || '').replace(/\D/g, '');
+  const telefone = /^55\d{10,11}$/.test(telefoneBruto) ? telefoneBruto : null;
+  if (entrada.telefone && !telefone) {
+    return res.status(400).json({ erro: 'Telefone inválido (informe DDD + número)' });
+  }
+
   const senhaHash = bcrypt.hashSync(senha, 10);
   const result = await pool.query(
     `INSERT INTO usuarios
        (email, senha_hash, saldo_pts, saldo_bonus,
-        tiktok_ttclid, tiktok_ttp, meta_fbclid, meta_fbp,
+        tiktok_ttclid, tiktok_ttp, meta_fbclid, meta_fbp, telefone,
         utm_source, utm_medium, utm_campaign, atribuicao_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CASE WHEN $12 THEN NOW() END)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, CASE WHEN $13 THEN NOW() END)
      RETURNING id, email, saldo_pts, saldo_bonus, primeiro_deposito_bonus_aplicado`,
     [email, senhaHash, bonusBoasVindas, bonusBoasVindas,
      atrib.ttclid || null, atrib.ttp || null,
-     atribMeta.fbclid || null, atribMeta.fbp || null,
+     atribMeta.fbclid || null, atribMeta.fbp || null, telefone,
      atrib.utm_source || null, atrib.utm_medium || null, atrib.utm_campaign || null,
      temAtribuicao]
   );
