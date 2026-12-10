@@ -40,7 +40,7 @@ async function listar(req, res) {
   const q = String(req.query.q || '').trim();
 
   const detalhe = `
-    u.id, u.email, u.saldo_pts, u.saldo_bonus, u.primeiro_deposito_bonus_aplicado,
+    u.id, u.email, u.telefone, u.saldo_pts, u.saldo_bonus, u.primeiro_deposito_bonus_aplicado,
     u.streak, u.is_admin, u.created_at,
     (SELECT COUNT(*) FROM rodadas r2 WHERE r2.user_id = u.id) AS rodadas,
     (SELECT COUNT(*) FROM rodadas r3 WHERE r3.user_id = u.id AND r3.bonus_novato = TRUE) AS rodadas_bonus_novato,

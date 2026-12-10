@@ -83,7 +83,7 @@ src="https://www.facebook.com/tr?id=952456427833444&ev=PageView&noscript=1"
            inputmode="tel" autocomplete="tel" maxlength="16" style="display:none">
     <button class="btn-auth" id="btnAuth" onclick="fazerAuth()">ENTRAR</button>
     <div class="auth-erro" id="authErro"></div>
-    <div class="auth-cta">🎁 <b>2.000 pts grátis (R$ 20,00)</b> para jogar ao criar sua conta</div>
+    <div class="auth-cta">🎁 <b>R$ 20,00 grátis</b> para jogar ao criar sua conta</div>
   </div>
 
  </div>
@@ -103,8 +103,7 @@ src="https://www.facebook.com/tr?id=952456427833444&ev=PageView&noscript=1"
     <div class="user-status">
       <div class="stat">
         <span class="label">Saldo</span>
-        <span class="value" id="saldo">0</span>
-        <span class="unit">pts</span>
+        <span class="value" id="saldo">R$ 0,00</span>
       </div>
     </div>
 
@@ -149,11 +148,11 @@ src="https://www.facebook.com/tr?id=952456427833444&ev=PageView&noscript=1"
 
         <div class="controls">
           <div class="bet-row">
-            <input type="number" class="bet-input" id="inputAposta" value="50" min="1">
+            <input type="text" inputmode="decimal" class="bet-input" id="inputAposta" value="5">
             <div class="quick-bets">
-              <button class="qb active" data-val="50">50</button>
-              <button class="qb" data-val="100">100</button>
-              <button class="qb" data-val="500">500</button>
+              <button class="qb active" data-val="1">1</button>
+              <button class="qb" data-val="5">5</button>
+              <button class="qb" data-val="10">10</button>
               <button class="qb" data-val="all">ALL</button>
             </div>
           </div>
@@ -184,7 +183,7 @@ src="https://www.facebook.com/tr?id=952456427833444&ev=PageView&noscript=1"
 <!-- Modal depósito -->
 <div class="modal" id="modalDeposito">
   <div class="modal-card">
-    <div class="modal-header">Adicionar pontos</div>
+    <div class="modal-header">Adicionar saldo</div>
 
     <div class="pay-badge">
       <span class="pay-tag">PIX</span>
@@ -198,7 +197,7 @@ src="https://www.facebook.com/tr?id=952456427833444&ev=PageView&noscript=1"
         <span class="dep-prefix">R$</span>
         <input type="text" inputmode="decimal" class="dep-input" id="depValor" placeholder="20,00">
       </div>
-      <div class="dep-pts" id="depPts">Você recebe: <b>2.000 pts</b></div>
+      <div class="dep-pts" id="depPts">Você recebe: <b>R$ 20,00</b></div>
       <div class="dep-erro" id="depErro"></div>
     </div>
 
@@ -212,8 +211,7 @@ src="https://www.facebook.com/tr?id=952456427833444&ev=PageView&noscript=1"
     </div>
 
     <div class="dep-info">
-      Mínimo <b>R$ 20,00</b> · Máximo <b>R$ 10.000,00</b><br>
-      1 R$ = 100 pts<span id="depBonusInfo"><br>🎁 <b>1º depósito:</b> +100% de bônus</span>
+      Mínimo <b>R$ 20,00</b> · Máximo <b>R$ 10.000,00</b><span id="depBonusInfo"><br>🎁 <b>1º depósito:</b> +100% de bônus</span>
     </div>
 
     <button class="btn-pay" id="btnPagar" onclick="iniciarPagamento()">PAGAR AGORA</button>
@@ -234,7 +232,7 @@ src="https://www.facebook.com/tr?id=952456427833444&ev=PageView&noscript=1"
         <span class="dep-prefix">R$</span>
         <input type="text" inputmode="decimal" class="dep-input" id="saqValor" placeholder="100,00">
       </div>
-      <div class="dep-pts" id="saqPontos">10.000 pts</div>
+      <div class="dep-pts" id="saqPontos">Você saca: <b>R$ 100,00</b></div>
       <div class="dep-erro" id="saqErro"></div>
     </div>
 
@@ -252,7 +250,7 @@ src="https://www.facebook.com/tr?id=952456427833444&ev=PageView&noscript=1"
     </div>
 
     <div class="dep-info">
-      Mínimo <b>R$ 100,00</b> · 1 R$ = 100 pts<br>
+      Mínimo <b>R$ 100,00</b> · Máximo <b>R$ 10.000,00</b><br>
       Disponível: <b id="saqDisponivel">—</b>
     </div>
 
@@ -268,9 +266,9 @@ src="https://www.facebook.com/tr?id=952456427833444&ev=PageView&noscript=1"
     <div class="conta-info">
       <div class="conta-avatar">👤</div>
       <div class="conta-email" id="contaEmail">-</div>
-      <div class="conta-saldo">Saldo: <span id="contaSaldo">0</span> pts</div>
-      <div class="conta-bonus">🎁 Bônus: <span id="contaBonus">0</span> pts</div>
-      <div class="conta-sacavel">Sacável: <span id="contaSacavel">0</span> pts</div>
+      <div class="conta-saldo">Saldo: <span id="contaSaldo">R$ 0,00</span></div>
+      <div class="conta-bonus">🎁 Bônus: <span id="contaBonus">R$ 0,00</span></div>
+      <div class="conta-sacavel">Sacável: <span id="contaSacavel">R$ 0,00</span></div>
       <div class="conta-streak">Sequência: <span id="contaStreak">0</span> 🔥</div>
       <div class="conta-id" id="contaId">-</div>
     </div>
@@ -285,7 +283,7 @@ src="https://www.facebook.com/tr?id=952456427833444&ev=PageView&noscript=1"
 <!-- Modal resultado -->
 <div class="modal" id="modalResultado">
   <div class="modal-card result-modal">
-    <div class="result-big" id="modalValor">+0 pts</div>
+    <div class="result-big" id="modalValor">+R$ 0,00</div>
     <div class="result-text" id="modalMsg">Resultado</div>
     <div class="result-efeitos" id="modalEfeitos"></div>
     <button class="btn-restart" onclick="this.parentElement.parentElement.style.display='none'">CONTINUAR</button>

@@ -8,7 +8,34 @@ let saldoBonus = 0;
 let temDeposito = false;
 let primeiroDepositoBonusAplicado = false;
 let bonusPrimeiroDepositoPct = 100;
-let aposta = 50;
+let aposta = 500;             // em pts (100 pts = R$ 1,00) — default R$ 5,00
+
+// ===== MOEDA =====
+// Por baixo dos panos o saldo continua em "pts" (100 pts = R$ 1,00),
+// mas o jogador só vê reais: TODO valor exibido passa por brl().
+function brl(pts) {
+  const n = Number(pts) || 0;
+  const s = Math.abs(n / 100).toLocaleString('pt-BR', {
+    minimumFractionDigits: 2, maximumFractionDigits: 2
+  });
+  return (n < 0 ? '-R$ ' : 'R$ ') + s;
+}
+
+// Lê um valor digitado em reais e devolve em pts.
+// Aceita "5", "5,50", "5.50" (decimal) e "1.000" (milhar).
+function reaisParaPts(texto) {
+  let s = String(texto ?? '').trim().replace(/\s/g, '');
+  if (!s) return 0;
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  const reais = parseFloat(s);
+  return isFinite(reais) && reais > 0 ? Math.round(reais * 100) : 0;
+}
+
+// Lê um input em reais e devolve o número (para validação de limites).
+function lerReais(texto) {
+  return reaisParaPts(texto) / 100;
+}
 let rodadaAtiva = false;
 let rodadaId = null;
 let multiplicadorAtual = 1.00;
@@ -337,9 +364,9 @@ function atualizarStreak() {
 // ===== CONTA =====
 function abrirConta() {
   $('contaEmail').textContent = userEmail || 'usuário';
-  $('contaSaldo').textContent = saldo.toLocaleString('pt-BR');
-  $('contaBonus').textContent = saldoBonus.toLocaleString('pt-BR');
-  $('contaSacavel').textContent = Math.max(0, saldo - saldoBonus).toLocaleString('pt-BR');
+  $('contaSaldo').textContent = brl(saldo);
+  $('contaBonus').textContent = brl(saldoBonus);
+  $('contaSacavel').textContent = brl(Math.max(0, saldo - saldoBonus));
   $('contaStreak').textContent = minhaStreak;
   $('contaId').textContent = userId || '-';
   $('modalConta').style.display = 'flex';
@@ -367,7 +394,8 @@ function iniciarLiveFeed() {
 
 function adicionarLiveItem(instant) {
   const nome = nomeAleatorio();
-  const apostaVal = [10, 20, 50, 100, 200, 500, 1000][Math.floor(Math.random() * 7)];
+  // Aposta fake do feed em R$ (100, 200, 500, 1k, 2k, 5k, 10k pts)
+  const apostaVal = [100, 200, 500, 1000, 2000, 5000, 10000][Math.floor(Math.random() * 7)];
   const ganhou = Math.random() > 0.4;
   const mult = ganhou ? (1.1 + Math.random() * 8).toFixed(2) : (1.0 + Math.random() * 0.5).toFixed(2);
   const pts = ganhou ? Math.floor(apostaVal * parseFloat(mult)) : 0;
@@ -379,12 +407,12 @@ function adicionarLiveItem(instant) {
   item.innerHTML = `
     <div>
       <div class="user-name">${nome}</div>
-      <div class="bet-val">${apostaVal} pts</div>
+      <div class="bet-val">${brl(apostaVal)}</div>
       ${boost ? `<div class="live-boost">${boost.emoji} ${boost.nome}</div>` : ''}
     </div>
     <div style="text-align:right">
       <div class="multi-val">${mult}x</div>
-      <div class="pts">${ganhou ? '+' + pts : '-' + apostaVal}</div>
+      <div class="pts">${ganhou ? '+' + brl(pts) : '-' + brl(apostaVal)}</div>
     </div>
   `;
 
@@ -437,15 +465,15 @@ function selecionarCarta(key, el) {
 
 function custoBoost() {
   if (!minhaBoost) return 0;
-  const val = parseInt(elInputAposta.value) || 0;
-  return Math.max(10, Math.floor(val * 0.1));
+  // `aposta` já está em pts e é atualizada a cada digito do input.
+  return Math.max(10, Math.floor(aposta * 0.1));
 }
 
 function atualizarCustoCartas() {
   const custo = custoBoost();
   if (minhaBoost) {
     const c = CATALOGO[minhaBoost];
-    elCardsCost.textContent = `${c.emoji} ${c.nome} · custa ${custo} pts`;
+    elCardsCost.textContent = `${c.emoji} ${c.nome} · custa ${brl(custo)}`;
     elCardsCost.style.color = c.cor;
   } else {
     elCardsCost.textContent = 'opcional · custa 10% da aposta';
@@ -573,7 +601,7 @@ async function iniciarFaseFlight() {
   elMultiplicador.className = 'multiplier';
   elSubLabel.textContent = '🚀 VOANDO...';
   elBtnIniciar.disabled = true;
-  elBtnIniciar.textContent = jaApostou ? `APOSTOU ${minhaAposta} pts` : 'APOSTA FECHADA';
+  elBtnIniciar.textContent = jaApostou ? `APOSTOU ${brl(minhaAposta)}` : 'APOSTA FECHADA';
   elBtnSacar.disabled = !jaApostou;
   elInputAposta.disabled = true;
   elCountdown.style.display = 'none';
@@ -668,13 +696,13 @@ function apostar() {
   if (faseAtual !== 'betting') return;
   if (jaApostou) return;
 
-  aposta = parseInt(elInputAposta.value) || 0;
+  aposta = reaisParaPts(elInputAposta.value);
   const custo = custoBoost();
   const total = aposta + custo;
 
   if (aposta <= 0 || total > saldo) {
     elSubLabel.textContent = custo > 0
-      ? `Saldo insuficiente (precisa de ${total} pts)`
+      ? `Saldo insuficiente (precisa de ${brl(total)})`
       : 'Saldo insuficiente';
     return;
   }
@@ -687,9 +715,9 @@ function apostar() {
     : '';
 
   elBtnIniciar.disabled = true;
-  elBtnIniciar.textContent = `✓ APOSTOU ${aposta} pts${chip}`;
+  elBtnIniciar.textContent = `✓ APOSTOU ${brl(aposta)}${chip}`;
   elSubLabel.textContent = custo > 0
-    ? `Boost ${CATALOGO[minhaBoost].nome} ativo (-${custo} pts)`
+    ? `Boost ${CATALOGO[minhaBoost].nome} ativo (-${brl(custo)})`
     : 'Aposta confirmada! Aguarde o voo...';
   elInputAposta.disabled = true;
 
@@ -723,7 +751,7 @@ async function sacar() {
 
     const efeitos = data.efeitos || [];
     Som.caixa();   // "ka-ching!" — acertou o saque
-    adicionarHistorico(`Sacou ${data.multiplicador.toFixed(2)}x +${data.pagamento}`, true);
+    adicionarHistorico(`Sacou ${data.multiplicador.toFixed(2)}x +${brl(data.pagamento)}`, true);
     adicionarLiveItemProprio(data.multiplicador.toFixed(2), data.pagamento, true, minhaBoost);
     mostrarResultado(true, data.pagamento, data.multiplicador, efeitos);
 
@@ -762,12 +790,12 @@ function adicionarLiveItemProprio(mult, pts, ganhou, boost) {
   item.innerHTML = `
     <div>
       <div class="user-name" style="color:#00ff88">⭐ VOCÊ</div>
-      <div class="bet-val">${minhaAposta} pts</div>
+      <div class="bet-val">${brl(minhaAposta)}</div>
       ${b ? `<div class="live-boost">${b.emoji} ${b.nome}</div>` : ''}
     </div>
     <div style="text-align:right">
       <div class="multi-val">${mult}x</div>
-      <div class="pts">${ganhou ? '+' + pts : '-' + minhaAposta}</div>
+      <div class="pts">${ganhou ? '+' + brl(pts) : '-' + brl(minhaAposta)}</div>
     </div>
   `;
   elLiveFeed.prepend(item);
@@ -1070,7 +1098,7 @@ function atualizarCor(val) {
 }
 
 function atualizarSaldo() {
-  elSaldo.textContent = saldo.toLocaleString('pt-BR');
+  elSaldo.textContent = brl(saldo);
 }
 
 // Normaliza as respostas de saldo/bônus de todos os endpoints num único lugar.
@@ -1108,12 +1136,12 @@ function mostrarResultado(ganhou, valor, mult, efeitos) {
   const elEf = $('modalEfeitos');
 
   if (ganhou) {
-    elValor.textContent = `+${valor} pts`;
+    elValor.textContent = `+${brl(valor)}`;
     elValor.className = 'result-big win';
     elMsg.textContent = `Você sacou a ${mult.toFixed(2)}x`;
   } else {
     const negativo = valor < 0;
-    elValor.textContent = negativo ? `${valor} pts` : `+${valor} pts`;
+    elValor.textContent = (negativo ? '' : '+') + brl(valor);
     elValor.className = negativo ? 'result-big loss' : 'result-big win';
     elMsg.textContent = negativo
       ? `Crash em ${mult.toFixed(2)}x`
@@ -1133,8 +1161,7 @@ function abrirDeposito() {
 function fecharDeposito() { $('modalDeposito').style.display = 'none'; }
 
 function valorDepositoEmReais() {
-  const bruto = ($('depValor').value || '').trim().replace(/\s/g, '').replace(/\./g, '').replace(',', '.');
-  return parseFloat(bruto);
+  return reaisParaPts($('depValor').value) / 100;
 }
 
 function atualizarPtsDeposito() {
@@ -1143,8 +1170,8 @@ function atualizarPtsDeposito() {
   const bonusPendente = !temDeposito && !primeiroDepositoBonusAplicado;
   const bonus = bonusPendente ? Math.round(pts * bonusPrimeiroDepositoPct / 100) : 0;
   $('depPts').innerHTML = bonus > 0
-    ? `Você recebe: <b>${pts.toLocaleString('pt-BR')} pts</b> + <b>${bonus.toLocaleString('pt-BR')} pts de bônus</b> 🎁`
-    : `Você recebe: <b>${pts.toLocaleString('pt-BR')} pts</b>`;
+    ? `Você recebe: <b>${brl(pts)}</b> + <b>${brl(bonus)} de bônus</b> 🎁`
+    : `Você recebe: <b>${brl(pts)}</b>`;
 
   const infoBonus = $('depBonusInfo');
   if (infoBonus) {
@@ -1312,16 +1339,16 @@ async function verificarPagamentoRetorno() {
         }, { eventID: 'purchase_' + sessionId });
       }
       const bonusTxt = data.bonusCreditado > 0
-        ? `\n🎁 Bônus do primeiro depósito: +${data.bonusCreditado.toLocaleString('pt-BR')} pts`
+        ? `\n🎁 Bônus do primeiro depósito: +${brl(data.bonusCreditado)}`
         : '';
       adicionarHistorico(
         data.ptsCreditados > 0
-          ? `Depósito +${data.ptsCreditados} pts${data.bonusCreditado > 0 ? ` (bônus +${data.bonusCreditado})` : ''}`
+          ? `Depósito +${brl(data.ptsCreditados)}${data.bonusCreditado > 0 ? ` (bônus +${brl(data.bonusCreditado)})` : ''}`
           : 'Pagamento confirmado',
         true
       );
       alert(data.ptsCreditados > 0
-        ? `✅ Pagamento confirmado!\n\n+${data.ptsCreditados.toLocaleString('pt-BR')} pontos creditados.${bonusTxt}\nSaldo: ${Number(data.novoSaldo).toLocaleString('pt-BR')} pts`
+        ? `✅ Pagamento confirmado!\n\n+${brl(data.ptsCreditados)} creditados.${bonusTxt}\nSaldo: ${brl(data.novoSaldo)}`
         : '✅ Pagamento já havia sido creditado.');
       return;
     }
@@ -1329,7 +1356,7 @@ async function verificarPagamentoRetorno() {
     if (t < MAX_TENTATIVAS) await dormir(2500);
   }
 
-  alert('⏳ Pagamento ainda em confirmação.\n\nSeus pontos entram automaticamente assim que o pagamento for aprovado — pode fechar esta janela.');
+  alert('⏳ Pagamento ainda em confirmação.\n\nSeu saldo entra automaticamente assim que o pagamento for aprovado — pode fechar esta janela.');
 }
 
 function dormir(ms) {
@@ -1343,14 +1370,13 @@ const SAQUE_MIN_REAIS = 100;
 const SAQUE_MAX_REAIS = 10000;
 
 function valorSaqueEmReais() {
-  const bruto = ($('saqValor').value || '').trim().replace(/\s/g, '').replace(/\./g, '').replace(',', '.');
-  return parseFloat(bruto);
+  return reaisParaPts($('saqValor').value) / 100;
 }
 
 function atualizarPtsSaque() {
   const reais = valorSaqueEmReais();
   const pts = isFinite(reais) && reais > 0 ? Math.round(reais * 100) : 0;
-  $('saqPontos').innerHTML = `<b>${pts.toLocaleString('pt-BR')} pts</b>`;
+  $('saqPontos').innerHTML = `Você saca: <b>${brl(pts)}</b>`;
 }
 
 function mostrarStatusSaque(msg, ok) {
@@ -1373,8 +1399,7 @@ async function abrirSaque() {
     const data = await api('saque');
     aplicarSaldos(data);
     const disp = data.disponivel || 0;
-    $('saqDisponivel').textContent =
-      `${disp.toLocaleString('pt-BR')} pts · R$ ${(disp / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
+    $('saqDisponivel').textContent = brl(disp);
 
     if (data.temPendente) {
       const pend = (data.saques || []).find(s => s.status === 'pendente');
@@ -1448,13 +1473,15 @@ document.querySelectorAll('.qb').forEach(btn => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.qb').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
-    elInputAposta.value = btn.dataset.val === 'all' ? saldo : btn.dataset.val;
-    aposta = parseInt(elInputAposta.value) || 0;
+    elInputAposta.value = btn.dataset.val === 'all'
+      ? (saldo / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : btn.dataset.val;
+    aposta = reaisParaPts(elInputAposta.value);
     atualizarCustoCartas();
   });
 });
 elInputAposta.addEventListener('input', () => {
-  aposta = parseInt(elInputAposta.value) || 0;
+  aposta = reaisParaPts(elInputAposta.value);
   atualizarCustoCartas();
 });
 
