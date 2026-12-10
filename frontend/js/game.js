@@ -217,8 +217,10 @@ async function api(endpoint, method = 'GET', body = null) {
 // ===== AUTH =====
 function mudarTab(tab) {
   tabMode = tab;
-  document.querySelectorAll('.auth-tab').forEach(t => t.classList.remove('active'));
-  event.target.classList.add('active');
+  // Ativa pela aba (não por event.target — quebra em chamada programática).
+  const abas = document.querySelectorAll('.auth-tab');
+  abas.forEach(t => t.classList.remove('active'));
+  if (abas[tab === 'login' ? 0 : 1]) abas[tab === 'login' ? 0 : 1].classList.add('active');
   elBtnAuth.textContent = tab === 'login' ? 'ENTRAR' : 'CRIAR CONTA';
   elAuthErro.textContent = '';
   // Campo de telefone só existe no cadastro (não aparece no login).

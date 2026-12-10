@@ -898,8 +898,12 @@ async function excluirUsuario() {
 // Navegação
 function mudarSecao(sec) {
   fecharMenu();   // no mobile a gaveta fecha ao escolher a seção
-  document.querySelectorAll('.sidebar nav a').forEach(a => a.classList.remove('active'));
-  event.target.classList.add('active');
+  // Ativa o link pela seção (não por event.target — isso quebra em
+  // chamadas programáticas e em alguns navegadores mobile).
+  const mapa = { dashboard: 0, usuarios: 1, apostas: 2, saques: 3, probabilidades: 4 };
+  const links = document.querySelectorAll('.sidebar nav a');
+  links.forEach(a => a.classList.remove('active'));
+  if (links[mapa[sec]]) links[mapa[sec]].classList.add('active');
 
   document.getElementById('secDashboard').style.display = sec==='dashboard' ? 'block' : 'none';
   document.getElementById('secUsuarios').style.display = sec==='usuarios' ? 'block' : 'none';
