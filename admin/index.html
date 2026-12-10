@@ -700,7 +700,7 @@ function renderizarUsuarios() {
     const bonus = Number(u.saldo_bonus || 0);
     const ehAdmin = u.is_admin ? '<span class="badge-admin">ADMIN</span>' : '';
     const tel = u.telefone
-      ? escaparHtml(u.telefone.replace(/^(\d{2})(\d{5})(\d{4})$/, '($1) $2-$3'))
+      ? escaparHtml(u.telefone.replace(/^55(\d{2})(\d{5})(\d{4})$/, '($1) $2-$3'))
       : '<span style="color:#555">—</span>';
 
     return `
