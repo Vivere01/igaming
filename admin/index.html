@@ -195,6 +195,28 @@
   .mu-excluir:disabled { opacity: .6; cursor: wait; }
   .mu-oculto { display: none !important; }
 
+  /* Histórico de depósitos dentro do modal do usuário */
+  .mu-hist {
+    margin-top: 12px; border-top: 1px solid #222; padding-top: 8px;
+    max-height: 170px; overflow-y: auto;
+  }
+  .mh-rot {
+    font-size: 0.7rem; color: #999; text-transform: uppercase;
+    letter-spacing: 1px; margin-bottom: 6px;
+  }
+  .mh-item {
+    display: flex; justify-content: space-between; gap: 8px; align-items: baseline;
+    font-size: 0.76rem; color: #ccc; padding: 5px 0; border-bottom: 1px solid #171717;
+  }
+  .mh-item b { color: #fff; white-space: nowrap; }
+  .mh-st { color: #00ff88; text-transform: capitalize; font-weight: 700; }
+  .mh-st.pendente { color: #ff9d00; }
+  .mh-st.rejeitado, .mh-st.falhou, .mh-st.erro { color: #ff4444; }
+  .mh-vazio { font-size: 0.74rem; color: #777; padding: 4px 0; }
+
+  /* Link de e-mail na tabela de depósitos → abre o modal do usuário */
+  .dep-link { color: #00ff88; cursor: pointer; text-decoration: underline dotted; }
+
   .rtp-box { background: linear-gradient(135deg, #1a1a1a, #111); border: 1px solid #333; }
   .rtp-valor { font-size: 2rem; font-weight: 900; color: #00ff88; }
 
@@ -264,6 +286,7 @@
       <a class="active" onclick="mudarSecao('dashboard')">📊 Dashboard</a>
       <a onclick="mudarSecao('usuarios')">👥 Usuários</a>
       <a onclick="mudarSecao('apostas')">🎰 Apostas</a>
+      <a onclick="mudarSecao('depositos')">💳 Depósitos</a>
       <a onclick="mudarSecao('saques')">💰 Saques <span id="badgeSaques" class="badge-saq">0</span></a>
       <a onclick="mudarSecao('probabilidades')">🎯 Probabilidades</a>
     </nav>
@@ -346,6 +369,26 @@
             <tr><th>Usuário</th><th>Aposta</th><th>Crash</th><th>Saque</th><th>Pagamento</th><th>Status</th><th>Hora</th></tr>
           </thead>
           <tbody id="tabelaApostasFull"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Depósitos -->
+    <div id="secDepositos" style="display:none">
+      <div class="card">
+        <div class="section-title">Histórico de Depósitos</div>
+        <div class="usu-barra">
+          <input type="text" id="depBusca" placeholder="🔍 Buscar por e-mail..."
+                 oninput="agendarBuscaDep()">
+        </div>
+        <div class="usu-resumo" id="depResumo"></div>
+        <table>
+          <thead>
+            <tr><th>Usuário</th><th>Valor</th><th>Status</th><th>Sessão Stripe</th><th>Data</th></tr>
+          </thead>
+          <tbody id="tabelaDepositos">
+            <tr><td colspan="5" style="text-align:center;color:#888;padding:22px">Carregando...</td></tr>
+          </tbody>
         </table>
       </div>
     </div>
@@ -517,6 +560,7 @@
     </label>
 
     <div class="mu-info" id="muInfo"></div>
+    <div class="mu-hist mu-oculto" id="muHistorico"></div>
     <div class="mu-erro" id="muErro"></div>
 
     <div class="mu-acoes">
@@ -723,6 +767,68 @@ function agendarBusca() {
   timerBusca = setTimeout(() => carregarUsuarios(true), 350);
 }
 
+// ===== DEPÓSITOS (aba do painel) =====
+let depositosCache = [];
+
+async function carregarDepositos(silencioso) {
+  if (!token) return sair();
+
+  const busca = (document.getElementById('depBusca')?.value || '').trim();
+
+  try {
+    const r = await fetch('/api/admin/stats?secao=depositos&q=' + encodeURIComponent(busca), {
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+    if (!r.ok) throw new Error('Erro ao carregar depósitos');
+
+    const d = await r.json();
+    depositosCache = d.depositos || [];
+    renderizarDepositos(d);
+  } catch (e) {
+    console.error(e);
+    if (!silencioso) alert(e.message);
+  }
+}
+
+function renderizarDepositos(d) {
+  const tbody = document.getElementById('tabelaDepositos');
+  const resumo = document.getElementById('depResumo');
+  if (!tbody) return;
+
+  const somaExibida = depositosCache.reduce(
+    (s, x) => s + (x.status === 'pago' ? Number(x.valor_centavos) : 0), 0);
+
+  if (resumo) {
+    resumo.textContent = depositosCache.length
+      ? `${depositosCache.length} registro(s) · recebido no filtro ${brl(somaExibida)} · total recebido (geral) ${brl(d.pagos_centavos)}`
+      : '';
+  }
+
+  if (!depositosCache.length) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#888;padding:22px">Nenhum depósito encontrado.</td></tr>';
+    return;
+  }
+
+  const cores = { pago: '#00ff88', pendente: '#ff9d00', rejeitado: '#ff4444', falhou: '#ff4444', estornado: '#ff9d00' };
+
+  tbody.innerHTML = depositosCache.map(x => `
+    <tr>
+      <td style="font-size:0.8rem"><span class="dep-link" title="Abrir histórico do usuário"
+        onclick="abrirModalUsuario('${escaparHtml(x.user_id)}')">${escaparHtml(x.email)}</span></td>
+      <td><b>${brl(x.valor_centavos)}</b></td>
+      <td><span style="color:${escaparHtml(cores[x.status] || '#888')};font-weight:700;text-transform:capitalize">${escaparHtml(x.status)}</span></td>
+      <td style="font-size:0.72rem;color:#888;word-break:break-all">${escaparHtml(x.session_id || '-')}</td>
+      <td style="font-size:0.74rem;color:#aaa">${escaparHtml(new Date(x.created_at).toLocaleString('pt-BR'))}</td>
+    </tr>
+  `).join('');
+}
+
+let timerBuscaDep = null;
+function agendarBuscaDep() {
+  clearTimeout(timerBuscaDep);
+  timerBuscaDep = setTimeout(() => carregarDepositos(true), 350);
+}
+
 // ---------- MODAL ----------
 function preencherModal(u) {
   document.getElementById('muEmail').value = u.email || '';
@@ -741,6 +847,9 @@ function abrirModalNovo() {
   document.getElementById('muSenhaRot').textContent = 'Senha (obrigatória)';
   document.getElementById('muBtnExcluir').classList.add('mu-oculto');
   document.getElementById('muInfo').textContent = 'Conta criada com o saldo inicial indicado.';
+  // Sem histórico em conta nova.
+  document.getElementById('muHistorico').classList.add('mu-oculto');
+  document.getElementById('muHistorico').innerHTML = '';
   document.getElementById('muEmail').disabled = false;
   preencherModal({ email: '', saldo_pts: 2000, saldo_bonus: 2000, is_admin: false });
   document.getElementById('modalUsuario').style.display = 'flex';
@@ -769,6 +878,22 @@ async function abrirModalUsuario(id) {
     }
     info.push(`criado em ${new Date(d.created_at).toLocaleString('pt-BR')}`);
     document.getElementById('muInfo').textContent = info.join(' · ');
+
+    // Histórico de depósitos do usuário (retornado pelo detalhe da API).
+    const hist = document.getElementById('muHistorico');
+    const deps = Array.isArray(d.depositos) ? d.depositos : [];
+    if (deps.length) {
+      hist.classList.remove('mu-oculto');
+      hist.innerHTML = '<div class="mh-rot">Histórico de depósitos</div>' + deps.map(x => `
+        <div class="mh-item">
+          <span>${escaparHtml(new Date(x.created_at).toLocaleString('pt-BR'))}</span>
+          <b>${brl(x.valor_centavos)}</b>
+          <span class="mh-st ${escaparHtml(x.status)}">${escaparHtml(x.status)}</span>
+        </div>`).join('');
+    } else {
+      hist.classList.add('mu-oculto');
+      hist.innerHTML = '';
+    }
 
     preencherModal(d);
     document.getElementById('modalUsuario').style.display = 'flex';
@@ -900,7 +1025,7 @@ function mudarSecao(sec) {
   fecharMenu();   // no mobile a gaveta fecha ao escolher a seção
   // Ativa o link pela seção (não por event.target — isso quebra em
   // chamadas programáticas e em alguns navegadores mobile).
-  const mapa = { dashboard: 0, usuarios: 1, apostas: 2, saques: 3, probabilidades: 4 };
+  const mapa = { dashboard: 0, usuarios: 1, apostas: 2, depositos: 3, saques: 4, probabilidades: 5 };
   const links = document.querySelectorAll('.sidebar nav a');
   links.forEach(a => a.classList.remove('active'));
   if (links[mapa[sec]]) links[mapa[sec]].classList.add('active');
@@ -908,10 +1033,12 @@ function mudarSecao(sec) {
   document.getElementById('secDashboard').style.display = sec==='dashboard' ? 'block' : 'none';
   document.getElementById('secUsuarios').style.display = sec==='usuarios' ? 'block' : 'none';
   document.getElementById('secApostas').style.display = sec==='apostas' ? 'block' : 'none';
+  document.getElementById('secDepositos').style.display = sec==='depositos' ? 'block' : 'none';
   document.getElementById('secSaques').style.display = sec==='saques' ? 'block' : 'none';
   document.getElementById('secProbabilidades').style.display = sec==='probabilidades' ? 'block' : 'none';
 
   if (sec === 'usuarios') carregarUsuarios();
+  if (sec === 'depositos') carregarDepositos();
   if (sec === 'saques') carregarSaques();
   if (sec === 'probabilidades') carregarProbabilidades();
 }

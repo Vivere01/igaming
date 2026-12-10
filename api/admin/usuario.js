@@ -54,7 +54,15 @@ async function listar(req, res) {
       `SELECT ${detalhe} FROM usuarios u WHERE u.id = $1`, [id]
     );
     if (r.rows.length === 0) return res.status(404).json({ erro: 'Usuário não encontrado' });
-    return res.json(r.rows[0]);
+
+    // Histórico de depósitos do usuário (exibido no modal "Gerir usuário").
+    const deps = await pool.query(
+      `SELECT session_id, valor_centavos, pts, status, created_at
+         FROM depositos WHERE user_id = $1
+        ORDER BY created_at DESC LIMIT 50`,
+      [id]
+    );
+    return res.json({ ...r.rows[0], depositos: deps.rows });
   }
 
   const r = await pool.query(

@@ -6,7 +6,7 @@ const { enviarEventosMetaPendentes } = require('../../lib/meta');
 
 // ============================================================
 // UMA função para três rotas (o plano Hobby permite 12):
-//   /api/admin/stats   → números do dashboard
+//   /api/admin/stats   → números do dashboard (+ ?secao=depositos)
 //   /api/admin/config  → leitura/gravação do teto de multiplicador
 //   /api/admin/tiktok  → reenvia eventos de compra pendentes ao TikTok
 // ============================================================
@@ -44,8 +44,46 @@ module.exports = async (req, res) => {
     return res.status(405).json({ erro: 'Método não permitido' });
   }
 
+  // Aba "Depósitos" do painel: lista o histórico completo (com filtro por
+  // e-mail) sem precisar de uma função serverless nova.
+  if (req.method === 'GET' && req.query && req.query.secao === 'depositos') {
+    return listarDepositos(req, res);
+  }
+
   return stats(req, res);
 };
+
+// ---------------- DEPÓSITOS ----------------
+async function listarDepositos(req, res) {
+  const q = String(req.query.q || '').trim();
+  const userIdBruto = String(req.query.userId || '').trim();
+  const userId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userIdBruto)
+    ? userIdBruto : null;
+
+  const r = await pool.query(
+    `SELECT d.id, d.user_id, d.session_id, d.valor_centavos, d.pts, d.status,
+            d.created_at, u.email
+       FROM depositos d
+       JOIN usuarios u ON u.id = d.user_id
+      WHERE ($1::text = '' OR u.email ILIKE '%' || $1::text || '%')
+        AND ($2::uuid IS NULL OR d.user_id = $2::uuid)
+      ORDER BY d.created_at DESC
+      LIMIT 500`,
+    [q, userId]
+  );
+
+  const tot = await pool.query(
+    `SELECT COUNT(*)::int AS total,
+            COALESCE(SUM(valor_centavos) FILTER (WHERE status = 'pago'), 0)::int AS pagos_centavos,
+            COALESCE(SUM(valor_centavos), 0)::int AS todos_centavos
+       FROM depositos`
+  );
+
+  res.json({
+    depositos: r.rows,
+    ...tot.rows[0]
+  });
+}
 
 // ---------------- PROBABILIDADES ----------------
 async function lerConfig(req, res) {
